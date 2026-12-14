@@ -1,0 +1,108 @@
+export const START = "2026-12-15";
+export const PLAN_DAY = "2026-12-14";
+export const DEADLINE = "2027-03-31";
+export const STUDY_KEY = "keep-going.access.v1";
+export const WEEK_TOPIC_LIMIT = 160;
+export const checkInDraftKey = (date: string) => `keep-going.check-in-draft.${date}`;
+
+export const SLOTS = {
+  work: "Công ty",
+  home: "Ở nhà",
+  english: "Tiếng Anh",
+  career: "Ôn tập & ứng tuyển",
+} as const;
+
+export type Slot = keyof typeof SLOTS;
+export type Task = {
+  id: string;
+  date: string;
+  title: string;
+  slot: Slot;
+  minutes: number;
+  done: boolean;
+};
+export type CheckIn = {
+  energy: "low" | "steady" | "high";
+  learned: string;
+  blocker: string;
+  next: string;
+};
+export type Plan = {
+  tasks: Task[];
+  logs: Record<string, CheckIn>;
+  dailyLog?: { date: string; entry: CheckIn } | null;
+  startDate?: string;
+  weekTopics?: Record<string, string>;
+};
+export type Snapshot = { data: Plan; version: number };
+
+export function checkInsByDate(plan: Plan): Record<string, CheckIn> {
+  return plan.dailyLog ? { ...plan.logs, [plan.dailyLog.date]: plan.dailyLog.entry } : plan.logs;
+}
+
+export function sameCheckIn(a?: CheckIn, b?: CheckIn) {
+  if (!a || !b) return a === b;
+  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker && a.next === b.next;
+}
+export function addDays(date: string, days: number) {
+  const value = new Date(date + "T00:00:00Z");
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function todayInVietnam() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+
+export function weekStart(date: string) {
+  return addDays(date, -((new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7));
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+
+function boundedText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.length <= limit;
+}
+
+function hasTaskFields(value: Record<string, unknown>) {
+  return isDate(value.date) && boundedText(value.title, 320) && value.title.trim() !== ""
+    && typeof value.slot === "string" && Object.hasOwn(SLOTS, value.slot)
+    && typeof value.minutes === "number" && Number.isInteger(value.minutes)
+    && value.minutes >= 5 && value.minutes <= 240;
+}
+
+export function isPlan(value: unknown): value is Plan {
+  if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
+    || !isRecord(value.logs) || Object.keys(value.logs).length > 730
+    || (value.startDate !== undefined && !isDate(value.startDate))
+    || (value.weekTopics !== undefined && (!isRecord(value.weekTopics)
+      || !Object.entries(value.weekTopics).every(([date, topic]) => isDate(date)
+        && date >= weekStart(PLAN_DAY) && weekStart(date) === date
+        && boundedText(topic, WEEK_TOPIC_LIMIT) && topic.trim() !== "")))
+    || (value.dailyLog != null && (!isRecord(value.dailyLog)
+      || !isDate(value.dailyLog.date) || !isCheckIn(value.dailyLog.entry)))) return false;
+  const ids = new Set<string>();
+  for (const task of value.tasks) {
+    if (!isRecord(task) || !boundedText(task.id, 80) || !task.id || ids.has(task.id)
+      || typeof task.done !== "boolean" || !hasTaskFields(task)) return false;
+    ids.add(task.id);
+  }
+  return Object.entries(value.logs).every(([date, log]) => isDate(date) && isCheckIn(log));
+}
+
+export function isCheckIn(value: unknown): value is CheckIn {
+  return isRecord(value)
+    && (value.energy === "low" || value.energy === "steady" || value.energy === "high")
+    && boundedText(value.learned, 1500) && boundedText(value.blocker, 1500)
+    && boundedText(value.next, 1500);
+}
