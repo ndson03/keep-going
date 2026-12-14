@@ -5,9 +5,8 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import {
-  BatteryFull, BatteryLow, BatteryMedium, Bold, Code, Code2, Heading2, Heading3,
-  Italic, List, ListOrdered, NotebookPen, Pencil, Quote, Redo2, Strikethrough,
-  Trash2, Undo2, type LucideIcon,
+  Bold, Code, Code2, Heading2, Heading3, Italic, List, ListOrdered, NotebookPen,
+  Pencil, Quote, Redo2, Strikethrough, Trash2, Undo2, type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -17,7 +16,6 @@ import { canEditCheckIn, type CheckIn } from "@/src/lib/study-plan";
 
 const blankLog: CheckIn = { energy: "steady", learned: "", blocker: "", next: "" };
 const energyLabels = { low: "Cần nghỉ", steady: "Ổn định", high: "Nhiều năng lượng" } as const;
-const energyIcons = { low: BatteryLow, steady: BatteryMedium, high: BatteryFull } as const;
 const fields = [
   ["learned", "Điều đã học"],
   ["blocker", "Đang vướng"],
@@ -148,14 +146,12 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
     }}>
     <fieldset className="kg-checkin-energy">
       <legend>Mức năng lượng</legend>
-      <div className="kg-energy" role="group" aria-label="Mức năng lượng">
-        {Object.entries(energyLabels).map(([energy, label]) => {
-          const Icon = energyIcons[energy as keyof typeof energyIcons];
-          return <button type="button" key={energy} className="kg-secondary" aria-pressed={draft.energy === energy}
-            disabled={disabled} onClick={() => update({ energy: energy as CheckIn["energy"] })}>
-            <Icon size={16} aria-hidden="true" /><span>{label}</span>
-          </button>;
-        })}
+      <div className="kg-energy kg-energy-radio">
+        {Object.entries(energyLabels).map(([energy, label]) => <label key={energy}>
+          <input type="radio" name="check-in-energy" value={energy} checked={draft.energy === energy}
+            disabled={disabled} onChange={() => update({ energy: energy as CheckIn["energy"] })} />
+          <span>{label}</span>
+        </label>)}
       </div>
     </fieldset>
     <div className="kg-journal-compose">

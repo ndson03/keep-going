@@ -167,33 +167,17 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-energy { display: flex; flex-wrap: wrap; gap: 6px; }
 .kg-checkin-energy { display: grid; gap: 7px; min-width: 0; border: 0; padding: 0; }
 .kg-checkin-energy legend { color: var(--kg-muted); font-size: 12px; font-weight: 700; }
-.kg-checkin-energy .kg-energy {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
+.kg-energy-radio { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.kg-energy-radio label {
+  display: inline-flex !important;
+  grid-template-columns: none !important;
+  align-items: center;
+  gap: 7px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
 }
-.kg-checkin-energy .kg-secondary {
-  min-width: 0;
-  min-height: 48px;
-  gap: 7px;
-  padding: 8px 10px;
-  border-color: var(--kg-line);
-  border-radius: 10px;
-  background: var(--kg-card);
-  color: var(--kg-muted);
-  font-size: 12px;
-  white-space: normal;
-  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
-}
-.kg-checkin-energy .kg-secondary svg { flex: none; }
-.kg-checkin-energy .kg-secondary:hover:not(:disabled) { border-color: var(--kg-focus); color: var(--kg-violet); }
-.kg-checkin-energy .kg-secondary[aria-pressed=true] {
-  border-color: var(--kg-focus);
-  background: linear-gradient(135deg, #fff, #f4eefb);
-  color: var(--kg-violet);
-  box-shadow: inset 0 -2px 0 var(--kg-violet);
-}
+.kg-energy-radio input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--kg-violet); }
 .kg-json-dialog[data-slot=dialog-content] { max-width: min(820px, calc(100% - 24px)); }
 .kg-check-in-dialog[data-slot=dialog-content] {
   grid-template-rows: auto minmax(0, 1fr);
@@ -407,10 +391,9 @@ html:has(.kg) { scrollbar-gutter: stable; }
   .kg-overview summary { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; gap: 6px 10px; }
   .kg-overview-chevron { grid-column: 2; grid-row: 1 / span 2; }
   .kg-overview-progress { grid-column: 1; text-align: left; }
-  .kg-checkin-energy .kg-energy { gap: 5px; }
-  .kg-checkin-energy .kg-secondary { min-height: 52px; gap: 4px; padding: 7px 4px; font-size: 10px; }
-  .kg-checkin-energy .kg-secondary svg { width: 14px; height: 14px; }
+  .kg-energy-radio { gap: 8px 12px; }
 }
+
 
 .kg-access { max-width: 470px; padding-top: clamp(24px, 10vh, 88px); }
 .kg-access .kg-panel {
