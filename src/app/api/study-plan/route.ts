@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
-import { checkInsByDate, isPlan, isRecord, PLAN_DAY, sameCheckIn, todayInVietnam } from "@/src/lib/study-plan";
+import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, todayInVietnam } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function owner(request: Request) {
-  const token = request.headers.get("x-study-key") ?? "";
-  return /^[a-f0-9]{64}$/.test(token)
+  const token = normalizeStudyKey(request.headers.get("x-study-key") ?? "");
+  return token
     ? createHash("sha256").update(token).digest("hex")
     : null;
 }
@@ -21,11 +21,13 @@ function json(value: object, status = 200) {
 
 export async function GET(request: Request) {
   const id = owner(request);
-  if (!id) return json({ error: "Thiếu mã truy cập lộ trình." }, 401);
+  if (!id) return json({ error: STUDY_KEY_ERROR }, 400);
 
   try {
-    const plan = await prisma.studyPlan.findUnique({ where: { id }, select: { version: true, data: true } });
-    if (!plan) return json({ version: 0, data: initialPlan() });
+    const plan = await prisma.studyPlan.findUnique({
+      where: { id }, select: { version: true, data: true },
+    });
+    if (!plan) return json({ error: "Không tìm thấy lịch cho mã này." }, 404);
     if (!isPlan(plan.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
     return json({ version: plan.version, data: updatePlanStart(plan.data) });
   } catch {
@@ -33,9 +35,37 @@ export async function GET(request: Request) {
   }
 }
 
+export async function POST(request: Request) {
+  const id = owner(request);
+  if (!id) return json({ error: STUDY_KEY_ERROR }, 400);
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
+  }
+  if (!isRecord(body) || (body.template !== "fullstack" && body.template !== "blank")) {
+    return json({ error: "Hãy chọn lịch mẫu hoặc lịch trống." }, 400);
+  }
+
+  const data = body.template === "fullstack"
+    ? { ...initialPlan(), template: body.template }
+    : { tasks: [], logs: {}, startDate: START, template: body.template };
+  try {
+    const plan = await prisma.studyPlan.create({ data: { id, data }, select: { version: true } });
+    return json({ version: plan.version, data }, 201);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return json({ error: "Mã lịch đã được dùng. Chọn mã khác hoặc mở lịch hiện có." }, 409);
+    }
+    return json({ error: "Chưa tạo được lịch trong cơ sở dữ liệu. Hãy thử lại." }, 503);
+  }
+}
+
 export async function PUT(request: Request) {
   const id = owner(request);
-  if (!id) return json({ error: "Thiếu mã truy cập lộ trình." }, 401);
+  if (!id) return json({ error: STUDY_KEY_ERROR }, 400);
 
   let body: unknown;
   try {
@@ -46,42 +76,46 @@ export async function PUT(request: Request) {
     return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   }
   if (!isRecord(body) || typeof body.version !== "number" || !Number.isSafeInteger(body.version)
-    || body.version < 0 || !isPlan(body.data)) {
+    || body.version < 1 || !isPlan(body.data)) {
     return json({ error: "Lịch hoặc phiên bản không hợp lệ." }, 400);
   }
 
   const { version } = body;
   const data = updatePlanStart(body.data);
   try {
-    const current = version === 0 ? null : await prisma.studyPlan.findUnique({
+    const current = await prisma.studyPlan.findUnique({
       where: { id }, select: { version: true, data: true },
     });
-    if (version !== 0 && (!current || current.version !== version)) return conflict();
-    if (current && !isPlan(current.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
-    const previous = current && isPlan(current.data) ? updatePlanStart(current.data) : initialPlan();
+    if (!current || current.version !== version) return conflict();
+    if (!isPlan(current.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
+    const previous = updatePlanStart(current.data);
     const pastDates = new Map(previous.tasks.map((task) => [task.id, task.date]));
     const today = todayInVietnam();
-    const earliest = [PLAN_DAY, today].sort()[1];
-    if (data.tasks.some((task) => task.date < earliest && pastDates.get(task.id) !== task.date)) {
-      return json({ error: "Chỉ có thể thêm hoặc dời công việc đến ngày hôm nay trở đi trong lộ trình." }, 400);
+    if (data.tasks.some((task) => task.date < earliestTaskDate(today)
+      && pastDates.get(task.id) !== task.date)) {
+      return json({ error: "Ngày công việc nằm ngoài phạm vi chỉnh sửa." }, 400);
     }
     const oldLogs = checkInsByDate(previous);
-    const newLogs = checkInsByDate(data);
+    const submittedLogs = checkInsByDate(data);
+    const newLogs = Object.fromEntries(Object.entries(submittedLogs).map(([date, entry]) => {
+      const oldEntry = oldLogs[date];
+      const timestamp = sameCheckInContent(oldEntry, entry)
+        ? oldEntry?.checkedInAt
+        : canEditCheckIn(date, today) ? new Date().toISOString() : undefined;
+      return [date, timestamp ? { ...entry, checkedInAt: timestamp } : entry];
+    }));
     const logDates = new Set([...Object.keys(oldLogs), ...Object.keys(newLogs)]);
-    if ([...logDates].some((date) => (date !== today || today < PLAN_DAY) && !sameCheckIn(oldLogs[date], newLogs[date]))) {
-      return json({ error: "Chỉ có thể chỉnh check-in của hôm nay." }, 400);
+    if ([...logDates].some((date) => !canEditCheckIn(date, today) && !sameCheckIn(oldLogs[date], newLogs[date]))) {
+      return json({ error: "Ngày Check-in nằm ngoài phạm vi chỉnh sửa." }, 400);
     }
-    if (version === 0) {
-      await prisma.studyPlan.create({ data: { id, data } });
-    } else {
-      const result = await prisma.studyPlan.updateMany({
-        where: { id, version }, data: { data, version: { increment: 1 } },
-      });
-      if (!result.count) return conflict();
-    }
-    return json({ version: version + 1 });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return conflict();
+    data.logs = newLogs;
+    data.dailyLog = null;
+    const result = await prisma.studyPlan.updateMany({
+      where: { id, version }, data: { data, version: { increment: 1 } },
+    });
+    if (!result.count) return conflict();
+    return json({ version: version + 1, data });
+  } catch {
     return json({ error: "Chưa lưu được thay đổi. Hãy thử lại." }, 503);
   }
 }

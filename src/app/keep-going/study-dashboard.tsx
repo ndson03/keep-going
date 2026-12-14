@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import toast from "react-hot-toast";
 import {
-  ArrowRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
-  ListChecks, NotebookPen, Pencil, Plus, Trash2,
+  ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
+  ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Trash2,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
-  addDays, checkInDraftKey, checkInsByDate, DEADLINE, isDate, isPlan, PLAN_DAY, SLOTS, START, STUDY_KEY,
+  addDays, canEditCheckIn, checkInsByDate, DEADLINE, earliestTaskDate, isDate, isPlan, normalizeStudyKey, PLAN_DAY, SLOTS, START, STUDY_KEY, STUDY_KEY_ERROR,
   todayInVietnam, weekStart, WEEK_TOPIC_LIMIT, type Plan, type Slot, type Snapshot, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
@@ -35,12 +37,94 @@ function nextFit(tasks: Task[], draft: Draft, from: string) {
   }
 }
 
-function getAccessKey() {
-  const existing = localStorage.getItem(STUDY_KEY);
-  if (existing && /^[a-f0-9]{64}$/.test(existing)) return existing;
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  localStorage.setItem(STUDY_KEY, token);
-  return token;
+function rememberedKey() {
+  try {
+    return localStorage.getItem(STUDY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberKey(key: string) {
+  try {
+    if (key) localStorage.setItem(STUDY_KEY, key);
+    else localStorage.removeItem(STUDY_KEY);
+  } catch { /* The current page can still use the key. */ }
+}
+
+function StudyLoading({ overview }: { overview: boolean }) {
+  return <main className="kg" aria-busy="true">
+    <div className="kg-body kg-stack">
+      <span className="sr-only" role="status">Đang tải lịch học</span>
+      <div className={`kg-hero${overview ? " kg-overview-hero" : ""}`} aria-hidden="true">
+        <div>
+          <h1><span className="kg-skeleton">{overview ? "Tổng quan lộ trình" : "Keep Going."}</span></h1>
+          <p><span className="kg-skeleton">{overview ? "14/12 – 31/03 · 16 tuần" : "React / Next.js → Java Spring Boot & Ops"}</span></p>
+          <p className="kg-header-key"><span className="kg-skeleton">Mã lịch</span> <code className="kg-skeleton">ma-lich</code></p>
+          <div className="kg-hero-actions">
+            {(overview ? ["Lịch theo ngày", "Sửa lịch bằng JSON", "Đổi lịch"]
+              : ["Về hôm nay", "Tổng quan lộ trình", "Đổi lịch"]).map(label =>
+              <span className="kg-secondary kg-skeleton" key={label}><CalendarDays size={16} /> {label}</span>)}
+          </div>
+        </div>
+        {overview ? <div className="kg-overview-total">
+          <strong><span className="kg-skeleton">00 / 000</span></strong>
+          <span className="kg-skeleton">Việc đã xong</span>
+          <progress value={0} max={1} />
+        </div> : <div className="kg-orbit kg-skeleton" />}
+      </div>
+      {overview ? <div className="kg-overview-weeks" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
+          <summary tabIndex={-1} className="kg-skeleton-summary">
+            <div className="kg-overview-topic">
+              <small><span className="kg-skeleton">Tuần 00 · 00/00 – 00/00</span></small>
+              <strong><span className="kg-skeleton">Chủ đề tuần</span></strong>
+            </div>
+            <div className="kg-overview-progress">
+              <span><span className="kg-skeleton">00/00 việc đã xong</span></span>
+              <progress value={0} max={1} />
+            </div>
+            <ChevronRight className="kg-overview-chevron kg-skeleton" size={17} />
+          </summary>
+        </details>)}
+      </div> : <>
+        <div className="kg-grid" aria-hidden="true">
+          <div className="kg-panel kg-schedule">
+            <div className="kg-section-head kg-schedule-head">
+              <div className="kg-topic">
+                <div className="kg-label"><span className="kg-skeleton">LỊCH HỌC</span></div>
+                <div className="kg-topic-heading"><h2><span className="kg-skeleton">Chủ đề tuần</span></h2><span className="kg-icon kg-skeleton" /></div>
+              </div>
+              <div className="kg-week-nav">
+                <span className="kg-icon kg-skeleton" /><span className="kg-skeleton">00/00 – 00/00</span><span className="kg-icon kg-skeleton" />
+              </div>
+            </div>
+            <div className="kg-days">
+              {SHORT_DAYS.map(day => <div className="kg-day kg-skeleton" key={day}><span>{day}</span><strong>00</strong><i /></div>)}
+            </div>
+            <div className="kg-task-head">
+              <div><h3><span className="kg-skeleton">Hôm nay</span></h3><span className="kg-skeleton">00/00 việc đã xong</span></div>
+              <span className="kg-secondary kg-skeleton"><Plus size={16} /> Thêm việc</span>
+            </div>
+            <div className="kg-time">
+              <span className="kg-skeleton">Công ty <strong>00 phút / 2 giờ</strong></span>
+              <span className="kg-skeleton">Ở nhà <strong>00 phút / 2 giờ</strong></span>
+            </div>
+            <div className="kg-tasks">
+              <div className="kg-task"><strong className="kg-skeleton">Tên công việc trong lịch</strong><span className="kg-icon kg-skeleton" /></div>
+            </div>
+          </div>
+          <div className="kg-panel kg-journal">
+            <div className="kg-section-head">
+              <div><h2><span className="kg-skeleton">Check-in</span></h2><p className="kg-journal-date"><span className="kg-skeleton">Ngày đang xem</span></p></div>
+              <span className="kg-secondary kg-skeleton"><Pencil size={15} /> Check-in</span>
+            </div>
+            <p><span className="kg-skeleton">Nội dung Check-in trong ngày</span></p>
+          </div>
+        </div>
+      </>}
+    </div>
+  </main>;
 }
 
 function WeekTopicEditor({ topic, disabled, saving, onSave }: {
@@ -72,36 +156,61 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
 }
 
 export function StudyDashboard({ overview = false }: { overview?: boolean }) {
+  const [accessKey, setAccessKey] = useState("");
+  const [keyInput, setKeyInput] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [accessMode, setAccessMode] = useState<"open" | "create">("open");
+  const [template, setTemplate] = useState<"fullstack" | "blank">("fullstack");
   const [today, setToday] = useState(PLAN_DAY);
   const [date, setDate] = useState(PLAN_DAY);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [showOverdue, setShowOverdue] = useState(false);
   const [deletion, setDeletion] = useState<Deletion>();
   const [deleteFailed, setDeleteFailed] = useState(false);
   const busy = useRef(false);
 
-  const load = useCallback(async () => {
+  const requestPlan = useCallback(async (input: string, selectedTemplate?: "fullstack" | "blank") => {
     if (busy.current) return;
+    const key = normalizeStudyKey(input);
+    if (!key) {
+      toast.error(STUDY_KEY_ERROR);
+      setLoading(false);
+      setInitializing(false);
+      return;
+    }
     busy.current = true;
     setLoading(true);
     setNotice("");
     try {
-      const response = await fetch("/api/study-plan", { cache: "no-store", headers: { "x-study-key": getAccessKey() } });
+      const headers = { "x-study-key": key, "Content-Type": "application/json" };
+      const response = await fetch("/api/study-plan", selectedTemplate
+        ? { method: "POST", headers, body: JSON.stringify({ template: selectedTemplate }) }
+        : { cache: "no-store", headers });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
       if (!isPlan(body.data) || !Number.isSafeInteger(body.version)) throw new Error("Lộ trình lưu trên máy chủ không hợp lệ.");
+      rememberKey(key);
+      setAccessKey(key);
       setSnapshot(body);
+      setSwitching(false);
+      setDraft(undefined);
+      setDeletion(undefined);
+      setShowOverdue(false);
       setConflict(false);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Không tải được lộ trình.");
+      setNoticeIsError(true);
+      toast.error(error instanceof Error ? error.message : "Không tải được lộ trình.");
     } finally {
       busy.current = false;
       setLoading(false);
+      setInitializing(false);
     }
   }, []);
 
@@ -112,9 +221,57 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     setDate(isDate(chosen) && chosen >= PLAN_DAY ? chosen : current < PLAN_DAY ? PLAN_DAY : current);
     const refreshDate = () => setToday(todayInVietnam());
     const timer = window.setInterval(refreshDate, 60_000);
-    void load();
+    const savedKey = rememberedKey();
+    if (savedKey) {
+      setKeyInput(savedKey);
+      void requestPlan(savedKey);
+    } else {
+      setLoading(false);
+      setInitializing(false);
+    }
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [requestPlan]);
+
+  function load() {
+    return requestPlan(accessKey);
+  }
+
+  const syncLatestPlan = useCallback(async () => {
+    if (!accessKey || busy.current || document.visibilityState !== "visible") return;
+    try {
+      const response = await fetch("/api/study-plan", {
+        cache: "no-store",
+        headers: { "x-study-key": accessKey },
+      });
+      const body = await response.json();
+      if (!response.ok || !isPlan(body.data) || !Number.isSafeInteger(body.version)) return;
+      setSnapshot(current => !current || body.version > current.version ? body : current);
+      setConflict(false);
+    } catch {
+      // Keep the current plan visible if a background refresh cannot reach the server.
+    }
+  }, [accessKey]);
+
+  useEffect(() => {
+    if (!accessKey) return;
+    const onVisible = () => { void syncLatestPlan(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [accessKey, syncLatestPlan]);
+
+  function openSwitcher(open: boolean) {
+    if (busy.current) return;
+    setNotice("");
+    if (open) {
+      setAccessMode("open");
+      setKeyInput("");
+    }
+    setSwitching(open);
+  }
 
   async function save(data: Plan, message: string) {
     if (!snapshot || busy.current || conflict) return false;
@@ -124,17 +281,23 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     try {
       const response = await fetch("/api/study-plan", {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-study-key": getAccessKey() },
+        headers: { "Content-Type": "application/json", "x-study-key": accessKey },
         body: JSON.stringify({ data, version: snapshot.version }),
       });
       const body = await response.json();
       if (response.status === 409) setConflict(true);
       if (!response.ok) throw new Error(body.error);
-      setSnapshot({ data, version: body.version });
-      setNotice(message);
+      if (!isPlan(body.data) || !Number.isSafeInteger(body.version)) {
+        throw new Error("Máy chủ trả về dữ liệu lịch không hợp lệ.");
+      }
+      setSnapshot({ data: body.data, version: body.version });
+      setNoticeIsError(false);
+      setNotice("");
+      if (message) toast.success(message, { duration: 3500 });
       return true;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Không lưu được thay đổi.");
+      setNoticeIsError(true);
+      toast.error(error instanceof Error ? error.message : "Không lưu được thay đổi.");
       return false;
     } finally {
       busy.current = false;
@@ -146,26 +309,25 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const checkIns = snapshot ? checkInsByDate(snapshot.data) : {};
   const selectedCheckIn = checkIns[date];
   const dayTasks = tasks.filter((task) => task.date === date).sort((a, b) => Object.keys(SLOTS).indexOf(a.slot) - Object.keys(SLOTS).indexOf(b.slot));
-  const doneToday = dayTasks.filter((task) => task.done).length;
-  const firstEditable = today > PLAN_DAY ? today : PLAN_DAY;
-  const canSchedule = date >= firstEditable;
+  const upcomingDate = today > PLAN_DAY ? today : PLAN_DAY;
+  const draftMinDate = earliestTaskDate(today);
+  const canSchedule = date >= draftMinDate;
   const week = weekStart(date);
   const endOfWeek = addDays(week, 6);
   const dates = Array.from({ length: 7 }, (_, index) => ({ day: addDays(week, index), index }))
     .filter(({ day }) => day >= PLAN_DAY);
   const weekIndex = Math.round((+new Date(week) - +new Date(weekStart(START))) / 604800000);
+  const hasRoadmap = snapshot?.data.template !== "blank";
   const topic = date === PLAN_DAY ? "Lên kế hoạch học" :
-    snapshot?.data.weekTopics?.[week] ?? roadmap[weekIndex]?.[0]
-      ?? (date > DEADLINE ? "Tiếp tục hành trình" : "Chuẩn bị khởi động");
-  const completed = tasks.filter((task) => task.done).length;
+    snapshot?.data.weekTopics?.[week]
+      ?? (hasRoadmap ? roadmap[weekIndex]?.[0] ?? "Tiếp tục hành trình" : "Chủ đề tuần");
   const past = tasks.filter((task) => !task.done && task.date < today).sort((a, b) => a.date.localeCompare(b.date));
   const thisWeek = tasks.filter((task) => task.date >= week && task.date <= endOfWeek);
   const weekDone = thisWeek.filter((task) => task.done).length;
-  const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
   const locked = loading || saving || conflict || !snapshot;
   const workMinutes = plannedMinutes(dayTasks, date, "work");
   const homeMinutes = plannedMinutes(dayTasks, date, "home");
-  const draftValidDate = !!draft && isDate(draft.date) && draft.date >= firstEditable;
+  const draftValidDate = !!draft && isDate(draft.date) && draft.date >= draftMinDate;
   const draftTotal = draft && draftValidDate ? plannedMinutes(tasks, draft.date, draft.slot, draft.id) + draft.minutes : 0;
   const suggestedDate = draft && draftTotal > 120 && draftValidDate
     ? nextFit(tasks, draft, addDays(draft.date, 1)) : undefined;
@@ -178,7 +340,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     event.preventDefault();
     const currentDay = todayInVietnam();
     if (!draft || !snapshot || !draft.title.trim() || !isDate(draft.date)
-      || draft.date < (currentDay > PLAN_DAY ? currentDay : PLAN_DAY)) return;
+      || draft.date < earliestTaskDate(currentDay)) return;
     const current = tasks.find((task) => task.id === draft.id);
     const task = { ...draft, title: draft.title.trim(), id: draft.id || crypto.randomUUID(), done: current?.done ?? false };
     const next = current ? tasks.map((item) => item.id === task.id ? task : item) : [...tasks, task];
@@ -204,9 +366,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       }
       if (draft?.id === deletion.id) setDraft(undefined);
     } else {
-      if (deletion.day !== todayInVietnam()) {
+      if (!canEditCheckIn(deletion.day, todayInVietnam())) {
         setDeletion(undefined);
-        setNotice("Chỉ có thể chỉnh check-in của hôm nay.");
+        setNoticeIsError(true);
+        toast.error("Ngày Check-in nằm ngoài phạm vi chỉnh sửa.");
         return;
       }
       const logs = { ...checkIns };
@@ -215,10 +378,61 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         setDeleteFailed(true);
         return;
       }
-      try { sessionStorage.removeItem(checkInDraftKey(deletion.day)); } catch { /* Storage can be unavailable. */ }
     }
     setDeletion(undefined);
   }
+
+  const accessForm = <>
+    <div className="kg-access-modes" role="group" aria-label="Chọn cách vào lịch">
+      <button type="button" className="kg-secondary" aria-pressed={accessMode === "open"} disabled={loading}
+        onClick={() => { setAccessMode("open"); setNotice(""); }}>Mở lịch</button>
+      <button type="button" className="kg-secondary" aria-pressed={accessMode === "create"} disabled={loading}
+        onClick={() => { setAccessMode("create"); setNotice(""); }}>Tạo lịch mới</button>
+    </div>
+    <form className="kg-form" onSubmit={event => {
+      event.preventDefault();
+      void requestPlan(keyInput, accessMode === "create" ? template : undefined);
+    }}>
+      <div className="kg-key-field">
+        <label htmlFor="kg-access-key">Mã lịch</label>
+        <input id="kg-access-key" type="text" value={keyInput} onChange={event => setKeyInput(event.target.value)}
+          aria-describedby="kg-key-rule" autoCapitalize="none" autoComplete="off" spellCheck={false}
+          required disabled={loading} />
+      </div>
+      <p className="kg-budget" id="kg-key-rule">{STUDY_KEY_ERROR}</p>
+      {accessMode === "create" && <fieldset className="kg-template-options">
+        <legend>Chọn lịch ban đầu</legend>
+        <label><input type="radio" name="template" checked={template === "fullstack"} onChange={() => setTemplate("fullstack")} disabled={loading} /> Lịch mẫu Fullstack</label>
+        <label><input type="radio" name="template" checked={template === "blank"} onChange={() => setTemplate("blank")} disabled={loading} /> Lịch trống</label>
+      </fieldset>}
+      <button className="kg-primary kg-access-submit" disabled={loading} aria-busy={loading}>
+        {loading && <LoaderCircle size={15} className="kg-loading-spinner" aria-hidden="true" />}
+        {accessMode === "create" ? "Tạo lộ trình" : "Mở lộ trình"}
+      </button>
+    </form>
+  </>;
+
+  if (initializing && !snapshot) return <StudyLoading overview={overview} />;
+  if (!snapshot) return <main className="kg">
+    <div className="kg-body kg-access">
+      <section className="kg-panel" aria-labelledby="kg-access-title">
+        <h1 id="kg-access-title">Keep Going<span>.</span></h1>
+        {accessForm}
+      </section>
+    </div>
+  </main>;
+
+  const switchControl = <Dialog open={switching} onOpenChange={openSwitcher}>
+    <DialogTrigger asChild>
+      <button type="button" className="kg-secondary" disabled={saving || loading}>
+        <ArrowLeftRight size={16} /> Đổi lịch
+      </button>
+    </DialogTrigger>
+    <DialogContent className="kg-edit-dialog" aria-describedby={undefined}>
+      <DialogTitle>Đổi lịch</DialogTitle>
+      {accessForm}
+    </DialogContent>
+  </Dialog>;
 
   if (overview) {
     const byDay = new Map<string, Task[]>();
@@ -233,22 +447,17 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     return <main className="kg"><div className="kg-body kg-stack">
       <section className="kg-hero kg-overview-hero" aria-labelledby="kg-overview-title">
         <div>
-          <a className="kg-overview-back" href="/keep-going"><ChevronLeft size={16} /> Lịch theo ngày</a>
           <h1 id="kg-overview-title">Tổng quan lộ trình</h1>
           <p>{dateShort(PLAN_DAY)} – {dateShort(last)} · {weeks.length} tuần</p>
+          <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code>{switchControl}</div>
           {snapshot && <div className="kg-hero-actions">
+            <Link className="kg-secondary" href="/keep-going"><CalendarDays size={16} /> Lịch theo ngày</Link>
             <StudyJsonEditor plan={snapshot.data} disabled={locked} saving={saving}
               onSave={data => save(data, "Đã lưu lịch từ JSON.")} />
           </div>}
         </div>
-        {snapshot && <div className="kg-overview-total">
-          <strong>{completed}<small> / {tasks.length}</small></strong>
-          <span>Việc đã xong</span>
-          <progress value={completed} max={tasks.length || 1} aria-label="Tiến độ toàn lộ trình" />
-        </div>}
+        {snapshot && <div className="kg-overview-total"><span>{weeks.length} tuần · {tasks.length} công việc</span></div>}
       </section>
-      {loading && <p className="kg-loading" role="status">Đang tải lịch…</p>}
-      {notice && <div className="kg-notice" role="status">{notice} <button className="kg-quiet" onClick={load}>Tải lại</button></div>}
       {snapshot && <div className="kg-overview-weeks">{weeks.map((start, index) => {
         const end = addDays(start, 6);
         const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(day => day >= PLAN_DAY && day <= last);
@@ -259,7 +468,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <summary>
             <div className="kg-overview-topic">
               <small>Tuần {index + 1} · {dateShort(days[0])} – {dateShort(days[days.length - 1])}{isCurrentWeek && " · Tuần này"}</small>
-              <strong>{snapshot.data.weekTopics?.[start] ?? roadmap[index]?.[0] ?? "Tiếp tục hành trình"}</strong>
+              <strong>{snapshot.data.weekTopics?.[start] ?? (hasRoadmap ? roadmap[index]?.[0] : undefined) ?? "Chủ đề tuần"}</strong>
             </div>
             <div className="kg-overview-progress">
               <span>{done}/{items.length} việc đã xong</span>
@@ -270,9 +479,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <div className="kg-overview-days">{days.map(day => {
             const entries = byDay.get(day) ?? [];
             return <section className="kg-overview-day" key={day}>
-              <a href={`/keep-going?day=${day}`} aria-current={day === today ? "date" : undefined}>
+              <Link href={`/keep-going?day=${day}`} aria-current={day === today ? "date" : undefined}>
                 <span>{dateShort(day)}{day === today && " · Hôm nay"}</span><ArrowUpRight size={15} aria-hidden="true" />
-              </a>
+              </Link>
               {entries.length ? <ul>{entries.map(task => <li className={task.done ? "done" : undefined} key={task.id}>
                 <span>{task.title}</span><small>{SLOTS[task.slot]} · {timeLabel(task.minutes)}{task.done && " · Đã xong"}</small>
               </li>)}</ul> : <p>Chưa có việc</p>}
@@ -288,41 +497,30 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       <div className="kg-body kg-stack">
         <section className="kg-hero" aria-labelledby="kg-title">
           <div>
-            <div className="kg-eyebrow"><span /> 15/12/2026 – 31/03/2027</div>
             <h1 id="kg-title">Keep Going<span>.</span></h1>
-            <p>React / Next.js → Java Spring Boot & Ops</p>
+            {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
+            <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code>{switchControl}</div>
             <div className="kg-hero-actions">
-              <button className="kg-primary" onClick={() => chooseDate(today)}>Về hôm nay <ArrowRight size={16} /></button>
-              <a className="kg-secondary" href="/keep-going/overview">Tổng quan lộ trình</a>
+              <button className="kg-secondary" onClick={() => chooseDate(today)}><CalendarDays size={16} /> Về hôm nay</button>
+              <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
             </div>
-          </div>
-          <div className="kg-orbit" style={{ "--kg-progress": `${progress}%` } as React.CSSProperties} aria-label={`Tiến độ tổng: ${progress}%`}>
-            <div><strong>{progress}%</strong><span>TIẾN ĐỘ TỔNG</span></div>
           </div>
         </section>
 
-        {notice && <div className="kg-notice" role="status">{notice} {(conflict || !snapshot) && <button className="kg-quiet" onClick={load} disabled={loading}>Tải lại</button>}</div>}
-        {loading && !snapshot && <p className="kg-loading" role="status">Đang tải lộ trình…</p>}
 
         {snapshot && <>
-          <div className="kg-stats">
-            <div><ListChecks /><span>Việc đã xong<strong>{completed}<small> / {tasks.length}</small></strong></span></div>
-            <div><CalendarDays /><span>Trong tuần đang xem<strong>{weekDone}<small> / {thisWeek.length}</small></strong></span></div>
-            <div><NotebookPen /><span>Check-in {date === today ? "hôm nay" : dateShort(date)}<strong>{date > today ? "Chưa đến ngày" : selectedCheckIn ? "Đã ghi" : date < today ? "Không có" : "Chưa ghi"}</strong></span></div>
-          </div>
-
           <div className="kg-grid">
             <div className="kg-stack">
               <section className="kg-panel kg-schedule">
                 <div className="kg-section-head kg-schedule-head">
                   <div className="kg-topic">
                     <div className="kg-label">LỊCH HỌC</div>
-                    {date === PLAN_DAY ? <h2>{topic}</h2> : <WeekTopicEditor key={week} topic={topic}
+                    <WeekTopicEditor key={week} topic={topic}
                       disabled={locked} saving={saving}
                       onSave={(title) => save({
                         ...snapshot.data,
                         weekTopics: { ...snapshot.data.weekTopics, [week]: title },
-                      }, "Đã lưu chủ đề tuần.")} />}
+                      }, "Đã lưu chủ đề tuần.")} />
                   </div>
                   <div className="kg-week-nav">
                     <button className="kg-icon" aria-label="Tuần trước" disabled={week <= weekStart(PLAN_DAY)} onClick={() => chooseDate(addDays(week, -7))}><ChevronLeft size={17} /></button>
@@ -341,7 +539,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                   })}
                 </div>
                 <div className="kg-task-head">
-                  <div><h3>{date === today ? "Hôm nay" : dateShort(date)}</h3><span>{doneToday}/{dayTasks.length} việc đã xong</span></div>
+                  <div><h3>{date === today ? "Hôm nay" : dateShort(date)}</h3><span>{dayTasks.length} việc</span></div>
                   {canSchedule && <button className="kg-secondary" disabled={locked} onClick={() => {
                     const slot = homeMinutes >= 120 && workMinutes < 120 ? "work" : "home";
                     const remaining = 120 - (slot === "work" ? workMinutes : homeMinutes);
@@ -359,7 +557,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                           item.id === task.id ? { ...item, done: event.target.checked } : item) }, event.target.checked ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.")} />
                         <span><strong>{task.title}</strong><small>{SLOTS[task.slot]} · {task.minutes} phút</small></span></label>
                       {(canSchedule || !task.done) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={locked}
-                        onClick={() => setDraft({ ...task, date: canSchedule ? task.date : firstEditable })}><Pencil size={16} /></button>}
+                        onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
                     </div>
                   ))}
                 </div>
@@ -372,15 +570,17 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                   {past.map((task) => <div className="kg-task" key={task.id}>
                     <div><strong>{task.title}</strong><small>{dateShort(task.date)} · {SLOTS[task.slot]} · {timeLabel(task.minutes)}</small></div>
                     <button type="button" className="kg-secondary" disabled={locked} onClick={() => {
-                      setDraft({ ...task, date: nextFit(tasks, task, firstEditable) ?? firstEditable });
+                      setDraft({ ...task, date: nextFit(tasks, task, upcomingDate) ?? upcomingDate });
                     }}>Dời lịch <ArrowUpRight size={14} /></button>
                   </div>)}
                 </div>}
               </section>
             </div>
-            <StudyJournal key={`${date}-${!!selectedCheckIn}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
+            <StudyJournal key={`${accessKey}-${date}-${!!selectedCheckIn}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
               onDelete={(day) => requestDelete({ type: "log", day })}
-              onSave={(day, log) => save({ ...snapshot.data, logs: { ...checkIns, [day]: log }, dailyLog: null }, "Đã lưu check-in.")} />
+              onSave={(day, log) => save({
+                ...snapshot.data, logs: { ...checkIns, [day]: log }, dailyLog: null,
+              }, "Đã lưu check-in.")} />
           </div>
         </>}
       </div>
@@ -390,14 +590,14 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           {draft && <form className="kg-form kg-edit" onSubmit={saveTask}>
             <label>Công việc<input autoFocus required maxLength={320} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
             <div className="kg-edit-fields">
-              <label>Ngày học<input type="date" required min={firstEditable} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
+              <label>Ngày học<input type="date" required min={draftMinDate} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
               <label>Nhóm<select value={draft.slot} onChange={(event) => setDraft({ ...draft, slot: event.target.value as Slot })}>
                 {Object.entries(SLOTS).map(([slot, label]) => <option key={slot} value={slot}>{label}</option>)}
               </select></label>
             </div>
             <div className="kg-energy" role="group" aria-label="Đổi ngày nhanh">
               {[{ day: today, label: "Hôm nay" }, { day: addDays(today, 1), label: "Ngày mai" }]
-                .filter(({ day }) => day >= firstEditable).map(({ day, label }) =>
+                .filter(({ day }) => day >= draftMinDate).map(({ day, label }) =>
                   <button key={day} type="button" className="kg-secondary" aria-pressed={day === draft.date}
                     onClick={() => setDraft({ ...draft, date: day })}>{label}</button>)}
               {suggestedDate && <button type="button" className="kg-secondary" onClick={() => setDraft({ ...draft, date: suggestedDate })}>
@@ -410,14 +610,13 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                 onClick={() => setDraft({ ...draft, minutes })}>{minutes} phút</button>)}</div>
             {draftValidDate && <p className={draftTotal > 120 ? "kg-budget over" : "kg-budget"}>{draft.slot === "work" ? "Ở công ty" : "Ở nhà"} ngày {dateShort(draft.date)}: {timeLabel(draftTotal)} / 2 giờ.
               {draftTotal > 120 ? ` Vượt ${timeLabel(draftTotal - 120)}.` : ""}</p>}
-            {notice && <p role="status">{notice}</p>}
             {conflict && <button type="button" className="kg-secondary" onClick={async () => { setDraft(undefined); await load(); }}>Tải phiên bản mới</button>}
             <div className="kg-edit-actions">
               {draft.id && <button type="button" className="kg-secondary" disabled={locked}
                 onClick={() => requestDelete({ type: "task", id: draft.id, title: tasks.find((task) => task.id === draft.id)?.title ?? draft.title })}>
                 <Trash2 size={16} /> Xóa
               </button>}
-              <button className="kg-primary" disabled={locked || !draft.title.trim() || !isDate(draft.date) || draft.date < firstEditable}>{saving ? "Đang lưu…" : "Lưu công việc"}</button>
+              <button className="kg-primary" disabled={locked || !draft.title.trim() || !draftValidDate}>{saving ? "Đang lưu…" : "Lưu công việc"}</button>
             </div>
           </form>}
         </DialogContent>
@@ -428,7 +627,6 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <DialogDescription className="kg-confirm-description">
             {deletion?.type === "task" ? deletion.title : deletion ? `Check-in ngày ${dateShort(deletion.day)}` : ""}
           </DialogDescription>
-          {deleteFailed && <p role="alert" className="kg-notice">{notice}</p>}
           <div className="kg-confirm-actions">
             <button type="button" autoFocus className="kg-secondary" disabled={saving} onClick={() => setDeletion(undefined)}>Hủy</button>
             <button type="button" className="kg-primary" disabled={locked} onClick={() => void confirmDelete()}>

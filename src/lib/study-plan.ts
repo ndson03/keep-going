@@ -1,9 +1,15 @@
 export const START = "2026-12-15";
 export const PLAN_DAY = "2026-12-14";
+export const ALLOW_PAST_EDITS = true;
 export const DEADLINE = "2027-03-31";
 export const STUDY_KEY = "keep-going.access.v1";
+export const STUDY_KEY_ERROR = "Mã lịch cần từ 3–64 ký tự ASCII viết liền, không dấu.";
+
+export function normalizeStudyKey(input: string) {
+  const trimmed = input.trim();
+  return /^[!-~]{3,64}$/.test(trimmed) ? trimmed.toLowerCase() : null;
+}
 export const WEEK_TOPIC_LIMIT = 160;
-export const checkInDraftKey = (date: string) => `keep-going.check-in-draft.${date}`;
 
 export const SLOTS = {
   work: "Công ty",
@@ -26,6 +32,8 @@ export type CheckIn = {
   learned: string;
   blocker: string;
   next: string;
+  body?: string;
+  checkedInAt?: string;
 };
 export type Plan = {
   tasks: Task[];
@@ -33,6 +41,7 @@ export type Plan = {
   dailyLog?: { date: string; entry: CheckIn } | null;
   startDate?: string;
   weekTopics?: Record<string, string>;
+  template?: "fullstack" | "blank";
 };
 export type Snapshot = { data: Plan; version: number };
 
@@ -42,7 +51,13 @@ export function checkInsByDate(plan: Plan): Record<string, CheckIn> {
 
 export function sameCheckIn(a?: CheckIn, b?: CheckIn) {
   if (!a || !b) return a === b;
-  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker && a.next === b.next;
+  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
+    && a.next === b.next && a.body === b.body && a.checkedInAt === b.checkedInAt;
+}
+export function sameCheckInContent(a?: CheckIn, b?: CheckIn) {
+  if (!a || !b) return a === b;
+  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
+    && a.next === b.next && a.body === b.body;
 }
 export function addDays(date: string, days: number) {
   const value = new Date(date + "T00:00:00Z");
@@ -54,6 +69,14 @@ export function todayInVietnam() {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
+}
+
+export function earliestTaskDate(today: string) {
+  return ALLOW_PAST_EDITS || today < PLAN_DAY ? PLAN_DAY : today;
+}
+
+export function canEditCheckIn(day: string, today: string) {
+  return day >= PLAN_DAY && (day === today || (ALLOW_PAST_EDITS && day < today));
 }
 
 export function weekStart(date: string) {
@@ -84,6 +107,7 @@ function hasTaskFields(value: Record<string, unknown>) {
 export function isPlan(value: unknown): value is Plan {
   if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
     || !isRecord(value.logs) || Object.keys(value.logs).length > 730
+    || (value.template !== undefined && value.template !== "fullstack" && value.template !== "blank")
     || (value.startDate !== undefined && !isDate(value.startDate))
     || (value.weekTopics !== undefined && (!isRecord(value.weekTopics)
       || !Object.entries(value.weekTopics).every(([date, topic]) => isDate(date)
@@ -104,5 +128,8 @@ export function isCheckIn(value: unknown): value is CheckIn {
   return isRecord(value)
     && (value.energy === "low" || value.energy === "steady" || value.energy === "high")
     && boundedText(value.learned, 1500) && boundedText(value.blocker, 1500)
-    && boundedText(value.next, 1500);
+    && boundedText(value.next, 1500)
+    && (value.body === undefined || boundedText(value.body, 4500))
+    && (value.checkedInAt === undefined || (typeof value.checkedInAt === "string"
+      && Number.isFinite(Date.parse(value.checkedInAt)) && value.checkedInAt.endsWith("Z")));
 }
