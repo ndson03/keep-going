@@ -8,14 +8,13 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import type { Transaction } from "@tiptap/pm/state";
 import {
-  BetweenHorizontalEnd, BetweenVerticalEnd, Bold, Code, Code2, Columns3, Heading2, Heading3, ImagePlus, Italic,
-  Link2, List, ListChecks, ListOrdered, Minus, NotebookPen, Pencil, Plus, Quote, Redo2, Rows3,
+  BetweenHorizontalEnd, BetweenVerticalEnd, Bold, Code, Code2, Columns3, Expand, Heading2, Heading3, ImagePlus, Italic,
+  Link2, List, ListChecks, ListOrdered, Minimize2, Minus, NotebookPen, Pencil, Plus, Quote, Redo2, Rows3,
   SeparatorHorizontal, Strikethrough, Table2, Trash2, Undo2, type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Root } from "hast";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CHECK_IN_IMAGE_TYPES, checkInImageId, checkInImageSource } from "@/src/lib/check-in-images";
 import { canEditCheckIn, type CheckIn } from "@/src/lib/study-plan";
 import { encodeJournalImage, JournalImage, JournalImageExtension, JournalImages, JournalParagraph } from "./study-journal-image";
@@ -66,6 +65,8 @@ const checkInTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit",
 });
 
+export type JournalView = "compact" | "expanded" | "edit";
+
 type JournalProps = {
   day: string;
   today: string;
@@ -73,53 +74,101 @@ type JournalProps = {
   disabled: boolean;
   saving: boolean;
   notice: string;
+  view: JournalView;
+  onViewChange: (view: JournalView) => void;
   onDelete: (day: string) => void;
   onSave: (day: string, log: CheckIn) => Promise<boolean>;
 };
 
-export function StudyJournal({ day, today, value, disabled, saving, notice, onDelete, onSave }: JournalProps) {
-  const [editing, setEditing] = useState(false);
+export function StudyJournal({ day, today, value, disabled, saving, notice, view, onViewChange, onDelete, onSave }: JournalProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const canEdit = canEditCheckIn(day, today);
-  return <Dialog open={editing && canEdit} onOpenChange={open => { if (!saving) setEditing(open); }}>
+  const editing = view === "edit" && canEdit;
+  const expanded = view !== "compact";
+  const dateLabel = fullDate.format(new Date(day + "T00:00:00Z"));
+  const expandLabel = expanded ? "Thu gọn Check-in" : "Mở rộng Check-in";
+  const ExpandIcon = expanded ? Minimize2 : Expand;
+
+  function finishEditing() {
+    onViewChange("expanded");
+    heading.current?.focus();
+  }
+
+  return (
     <section className="kg-panel kg-journal">
-    <div className="kg-section-head">
-      <div>
-        <h2>Check-in</h2>
-        <p className="kg-journal-date">{fullDate.format(new Date(day + "T00:00:00Z"))}</p>
-        {value?.checkedInAt && <p className="kg-journal-time">Đã check-in lúc {checkInTime.format(new Date(value.checkedInAt))}</p>}
-      </div>
-      {canEdit && <DialogTrigger asChild>
-        <button type="button" className="kg-secondary kg-journal-edit" disabled={disabled}>
-          <Pencil size={15} /> {value ? "Chỉnh sửa" : "Check-in"}
-        </button>
-      </DialogTrigger>}
-    </div>
-    {day > today ? <p>Chưa đến ngày check-in.</p>
-      : !value ? <p>{day === today ? "Hôm nay bạn chưa check-in." : "Ngày này không có check-in."}</p>
-      : <div className="kg-log-preview">
-        <span className="kg-log-energy">{energyLabels[value.energy]}</span>
-        <div className="kg-markdown kg-journal-entry">
-          <JournalImages.Provider value={value.images}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks]} skipHtml components={{
-                table: ({ node: _node, ...props }) => <div className="tableWrapper"><table {...props} /></div>,
-                img: ({ src, alt }) => <JournalImage source={typeof src === "string" ? src : undefined} alt={alt} />,
-              }}>{journalText(value)}</ReactMarkdown>
-          </JournalImages.Provider>
+      <div className="kg-section-head">
+        <div>
+          <h2 ref={heading} tabIndex={-1}>{editing && value ? "Chỉnh sửa Check-in" : "Check-in"}</h2>
+          <p className="kg-journal-date">{dateLabel}</p>
+          {value?.checkedInAt && <p className="kg-journal-time">Đã check-in lúc {checkInTime.format(new Date(value.checkedInAt))}</p>}
         </div>
-      </div>}
+        {!editing && <div className="kg-journal-actions">
+          {canEdit && <button type="button" className="kg-secondary kg-journal-edit" disabled={disabled}
+            onClick={() => {
+              onViewChange("edit");
+              heading.current?.focus({ preventScroll: true });
+            }}>
+              <Pencil size={15} /> {value ? "Chỉnh sửa" : "Check-in"}
+          </button>}
+          <button type="button" className="kg-icon kg-journal-expand" onClick={() => onViewChange(expanded ? "compact" : "expanded")}
+            aria-expanded={expanded} aria-controls="kg-journal-content" aria-label={expandLabel} title={expandLabel}>
+            <ExpandIcon size={16} aria-hidden="true" />
+          </button>
+        </div>}
+      </div>
+      <div id="kg-journal-content">
+        {editing ? <JournalForm value={value} disabled={disabled} saving={saving} notice={notice}
+          onCancel={finishEditing}
+          onDelete={value ? () => onDelete(day) : undefined}
+          onSave={async entry => {
+            const saved = await onSave(day, entry);
+            if (saved) finishEditing();
+            return saved;
+          }} />
+          : day > today ? <p>Chưa đến ngày check-in.</p>
+          : !value ? <p>{day === today ? "Hôm nay bạn chưa check-in." : "Ngày này không có check-in."}</p>
+          : <JournalPreview entry={value} expanded={expanded} />}
+      </div>
     </section>
-    <DialogContent className="kg-edit-dialog kg-check-in-dialog" aria-describedby={undefined}>
-      <DialogTitle>{value ? "Chỉnh sửa Check-in" : "Check-in"}</DialogTitle>
-      {editing && canEdit && <JournalForm value={value} disabled={disabled} saving={saving} notice={notice}
-        onCancel={() => setEditing(false)}
-        onDelete={value ? () => onDelete(day) : undefined}
-        onSave={async (entry) => {
-          const saved = await onSave(day, entry);
-          if (saved) setEditing(false);
-          return saved;
-        }} />}
-    </DialogContent>
-  </Dialog>;
+  );
+}
+
+function JournalEntry({ entry }: { entry: CheckIn }) {
+  return <div className="kg-markdown kg-journal-entry">
+    <JournalImages.Provider value={entry.images}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks]} skipHtml components={{
+        table: ({ node: _node, ...props }) => <div className="tableWrapper"><table {...props} /></div>,
+        img: ({ src, alt }) => <JournalImage source={typeof src === "string" ? src : undefined} alt={alt} />,
+      }}>{journalText(entry)}</ReactMarkdown>
+    </JournalImages.Provider>
+  </div>;
+}
+
+function JournalPreview({ entry, expanded }: { entry: CheckIn; expanded: boolean }) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const scrollable = !expanded && overflowing;
+
+  useEffect(() => {
+    const element = viewport.current;
+    const content = element?.firstElementChild;
+    if (!element || !content) return;
+    const measure = () => setOverflowing(content.getBoundingClientRect().height > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
+  return <div className="kg-log-preview">
+    <span className="kg-log-energy">{energyLabels[entry.energy]}</span>
+    <div ref={viewport} className="kg-journal-preview-content" data-expanded={expanded}
+      tabIndex={scrollable ? 0 : undefined} role={scrollable ? "region" : undefined}
+      aria-label={scrollable ? "Nội dung check-in" : undefined}>
+      <JournalEntry entry={entry} />
+    </div>
+  </div>;
 }
 
 function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSave }: {
@@ -256,7 +305,7 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
     <div className="kg-log-actions">
       {onDelete && <button type="button" className="kg-secondary" disabled={disabled} onClick={onDelete}><Trash2 size={16} /> Xóa</button>}
       <span>{length.toLocaleString("vi-VN")} ký tự</span>
-      <button type="button" className="kg-quiet kg-journal-cancel" disabled={saving} onClick={onCancel}>Đóng</button>
+      <button type="button" className="kg-quiet kg-journal-cancel" disabled={saving} onClick={onCancel}>Hủy</button>
       <button className="kg-primary" disabled={!canSave}><NotebookPen size={16} /> {saving ? "Đang lưu…" : "Lưu check-in"}</button>
     </div>
   </form>;

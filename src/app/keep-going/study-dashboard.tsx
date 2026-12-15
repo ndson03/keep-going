@@ -14,7 +14,7 @@ import {
   TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT, type Plan, type Slot, type Snapshot, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
-import { StudyJournal } from "./study-journal";
+import { StudyJournal, type JournalView } from "./study-journal";
 import { StudyJsonEditor } from "./study-json-editor";
 
 const SHORT_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -184,6 +184,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [showOverdue, setShowOverdue] = useState(false);
+  const [journalView, setJournalView] = useState<JournalView>("compact");
+  const journalExpanded = journalView !== "compact";
+  const journalEditing = journalView === "edit";
   const [deletion, setDeletion] = useState<Deletion>();
   const [deleteFailed, setDeleteFailed] = useState(false);
   const busy = useRef(false);
@@ -215,6 +218,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       setDraft(undefined);
       setDeletion(undefined);
       setShowOverdue(false);
+      setJournalView("compact");
       setConflict(false);
     } catch (error) {
       setNoticeIsError(true);
@@ -338,6 +342,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const thisWeek = tasks.filter((task) => task.date >= week && task.date <= endOfWeek);
   const weekDone = thisWeek.filter((task) => task.done).length;
   const locked = loading || saving || conflict || !snapshot;
+  const scheduleLocked = locked || journalEditing;
   const workMinutes = plannedMinutes(dayTasks, date, "work");
   const homeMinutes = plannedMinutes(dayTasks, date, "home");
   const draftValidDate = !!draft && isDate(draft.date) && draft.date >= draftMinDate && draft.date <= LAST_PLAN_DAY;
@@ -397,6 +402,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         setDeleteFailed(true);
         return;
       }
+      setJournalView("expanded");
     }
     setDeletion(undefined);
   }
@@ -512,15 +518,95 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     </div></main>;
   }
 
+  const schedule = snapshot && (
+    <div className="kg-stack kg-schedule-column" key="schedule">
+      <section className="kg-panel kg-schedule">
+        <div className="kg-section-head kg-schedule-head">
+          <div className="kg-topic">
+            <div className="kg-label">LỊCH HỌC</div>
+            <WeekTopicEditor key={week} topic={topic}
+              disabled={scheduleLocked} saving={saving}
+              onSave={(title) => save({
+                ...snapshot.data,
+                weekTopics: { ...snapshot.data.weekTopics, [week]: title },
+              }, "Đã lưu chủ đề tuần.")} />
+          </div>
+          <div className="kg-week-nav">
+            <button className="kg-icon" aria-label="Tuần trước" disabled={journalEditing || week <= weekStart(PLAN_DAY)} onClick={() => chooseDate(addDays(week, -7))}><ChevronLeft size={17} /></button>
+            <span>{dateShort(dates[0].day)} – {dateShort(endOfWeek)}</span>
+            <button className="kg-icon" aria-label="Tuần sau" disabled={journalEditing || endOfWeek >= LAST_PLAN_DAY} onClick={() => chooseDate(addDays(week, 7))}><ChevronRight size={17} /></button>
+          </div>
+        </div>
+        <div className="kg-days" aria-label="Các ngày trong tuần">
+          {dates.map(({ day, index }) => {
+            const entries = thisWeek.filter((task) => task.date === day);
+            return <button key={day} type="button" disabled={journalEditing} aria-pressed={date === day} aria-label={`${SHORT_DAYS[index]} ${dateShort(day)}${day === today ? ", hôm nay" : ""}`}
+              className={date === day ? "kg-day active" : "kg-day"} aria-current={day === today ? "date" : undefined} onClick={() => setDate(day)}>
+              <span>{SHORT_DAYS[index]}</span><strong>{day.slice(-2)}</strong>
+              <i className={entries.length && entries.every((task) => task.done) ? "complete" : entries.length ? "planned" : ""} />
+            </button>;
+          })}
+        </div>
+        <div className="kg-task-head">
+          <div><h3>{date === today ? "Hôm nay" : dateShort(date)}</h3><span>{dayTasks.length} việc</span></div>
+          {canSchedule && <button className="kg-secondary" disabled={scheduleLocked} onClick={() => {
+            const slot = homeMinutes >= 120 && workMinutes < 120 ? "work" : "home";
+            const remaining = 120 - (slot === "work" ? workMinutes : homeMinutes);
+            setDraft({ id: "", date, title: "", slot, minutes: remaining >= 5 ? Math.min(30, remaining) : 15 });
+          }}><Plus size={16} /> Thêm việc</button>}
+        </div>
+        {canSchedule && <div className="kg-time"><span data-over={workMinutes > 120}>Công ty <strong>{timeLabel(workMinutes)} / 2 giờ</strong></span>
+          <span data-over={homeMinutes > 120}>Ở nhà <strong>{timeLabel(homeMinutes)} / 2 giờ</strong></span></div>}
+        <div className="kg-tasks">
+          {!dayTasks.length && <p className="kg-empty">{canSchedule ? "Ngày này chưa có công việc." : "Không có công việc trong ngày này."}</p>}
+          {dayTasks.map((task) => (
+            <div key={task.id} className="kg-task-card">
+              <div className={task.done ? "kg-task done" : "kg-task"}>
+                <label><input type="checkbox" checked={task.done} disabled={scheduleLocked || !canSchedule}
+                  onChange={(event) => void save({ ...snapshot.data, tasks: tasks.map((item) =>
+                    item.id === task.id ? { ...item, done: event.target.checked } : item) }, event.target.checked ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.")} />
+                  <span><strong>{task.title}</strong><small>{SLOTS[task.slot]} · {task.minutes} phút</small></span></label>
+                {(canSchedule || (!task.done && canReschedule)) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={scheduleLocked}
+                  onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
+              </div>
+              <TaskDescription task={task} />
+            </div>
+          ))}
+        </div>
+        <div className="kg-schedule-footer">
+          <label>Đi tới ngày <input type="date" min={PLAN_DAY} max={LAST_PLAN_DAY} value={date} disabled={journalEditing} onChange={(event) => chooseDate(event.target.value)} /></label>
+          {past.length > 0 && <button type="button" className="kg-quiet" onClick={() => setShowOverdue(!showOverdue)}
+            aria-expanded={showOverdue}>Việc chưa xong từ ngày trước ({past.length}) <ChevronRight size={14} /></button>}
+        </div>
+        {showOverdue && past.length > 0 && <div className="kg-overdue-list">
+          {past.map((task) => <div className="kg-task" key={task.id}>
+            <div><strong>{task.title}</strong><small>{dateShort(task.date)} · {SLOTS[task.slot]} · {timeLabel(task.minutes)}</small></div>
+            <button type="button" className="kg-secondary" disabled={scheduleLocked || !canReschedule} onClick={() => {
+              setDraft({ ...task, date: nextFit(tasks, task, upcomingDate) ?? upcomingDate });
+            }}>Dời lịch <ArrowUpRight size={14} /></button>
+          </div>)}
+        </div>}
+      </section>
+    </div>
+  );
+  const journal = snapshot && (
+    <StudyJournal key={`${accessKey}-${date}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
+      view={journalView} onViewChange={setJournalView}
+      onDelete={(day) => requestDelete({ type: "log", day })}
+      onSave={(day, log) => save({
+        ...snapshot.data, logs: { ...checkIns, [day]: log }, dailyLog: null,
+      }, "Đã lưu check-in.")} />
+  );
+
   return (
     <main className="kg">
-      <div className="kg-body kg-stack">
+      <div className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
         <section className="kg-hero" aria-labelledby="kg-title">
           <div>
             <h1 id="kg-title">Keep Going<span>.</span></h1>
             {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
             <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code></div>
-            <div className="kg-hero-actions">
+            <div className="kg-hero-actions" inert={journalEditing}>
               <button className="kg-secondary" onClick={() => chooseDate(today)}><CalendarDays size={16} /> Về hôm nay</button>
               <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
               {switchControl}
@@ -529,84 +615,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         </section>
 
 
-        {snapshot && <>
-          <div className="kg-grid">
-            <div className="kg-stack">
-              <section className="kg-panel kg-schedule">
-                <div className="kg-section-head kg-schedule-head">
-                  <div className="kg-topic">
-                    <div className="kg-label">LỊCH HỌC</div>
-                    <WeekTopicEditor key={week} topic={topic}
-                      disabled={locked} saving={saving}
-                      onSave={(title) => save({
-                        ...snapshot.data,
-                        weekTopics: { ...snapshot.data.weekTopics, [week]: title },
-                      }, "Đã lưu chủ đề tuần.")} />
-                  </div>
-                  <div className="kg-week-nav">
-                    <button className="kg-icon" aria-label="Tuần trước" disabled={week <= weekStart(PLAN_DAY)} onClick={() => chooseDate(addDays(week, -7))}><ChevronLeft size={17} /></button>
-                    <span>{dateShort(dates[0].day)} – {dateShort(endOfWeek)}</span>
-                    <button className="kg-icon" aria-label="Tuần sau" disabled={endOfWeek >= LAST_PLAN_DAY} onClick={() => chooseDate(addDays(week, 7))}><ChevronRight size={17} /></button>
-                  </div>
-                </div>
-                <div className="kg-days" aria-label="Các ngày trong tuần">
-                  {dates.map(({ day, index }) => {
-                    const entries = thisWeek.filter((task) => task.date === day);
-                    return <button key={day} type="button" aria-pressed={date === day} aria-label={`${SHORT_DAYS[index]} ${dateShort(day)}${day === today ? ", hôm nay" : ""}`}
-                      className={date === day ? "kg-day active" : "kg-day"} aria-current={day === today ? "date" : undefined} onClick={() => setDate(day)}>
-                      <span>{SHORT_DAYS[index]}</span><strong>{day.slice(-2)}</strong>
-                      <i className={entries.length && entries.every((task) => task.done) ? "complete" : entries.length ? "planned" : ""} />
-                    </button>;
-                  })}
-                </div>
-                <div className="kg-task-head">
-                  <div><h3>{date === today ? "Hôm nay" : dateShort(date)}</h3><span>{dayTasks.length} việc</span></div>
-                  {canSchedule && <button className="kg-secondary" disabled={locked} onClick={() => {
-                    const slot = homeMinutes >= 120 && workMinutes < 120 ? "work" : "home";
-                    const remaining = 120 - (slot === "work" ? workMinutes : homeMinutes);
-                    setDraft({ id: "", date, title: "", slot, minutes: remaining >= 5 ? Math.min(30, remaining) : 15 });
-                  }}><Plus size={16} /> Thêm việc</button>}
-                </div>
-                {canSchedule && <div className="kg-time"><span data-over={workMinutes > 120}>Công ty <strong>{timeLabel(workMinutes)} / 2 giờ</strong></span>
-                  <span data-over={homeMinutes > 120}>Ở nhà <strong>{timeLabel(homeMinutes)} / 2 giờ</strong></span></div>}
-                <div className="kg-tasks">
-                  {!dayTasks.length && <p className="kg-empty">{canSchedule ? "Ngày này chưa có công việc." : "Không có công việc trong ngày này."}</p>}
-                  {dayTasks.map((task) => (
-                    <div key={task.id} className="kg-task-card">
-                      <div className={task.done ? "kg-task done" : "kg-task"}>
-                        <label><input type="checkbox" checked={task.done} disabled={locked || !canSchedule}
-                          onChange={(event) => void save({ ...snapshot.data, tasks: tasks.map((item) =>
-                            item.id === task.id ? { ...item, done: event.target.checked } : item) }, event.target.checked ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.")} />
-                          <span><strong>{task.title}</strong><small>{SLOTS[task.slot]} · {task.minutes} phút</small></span></label>
-                        {(canSchedule || (!task.done && canReschedule)) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={locked}
-                          onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
-                      </div>
-                      <TaskDescription task={task} />
-                    </div>
-                  ))}
-                </div>
-                <div className="kg-schedule-footer">
-                  <label>Đi tới ngày <input type="date" min={PLAN_DAY} max={LAST_PLAN_DAY} value={date} onChange={(event) => chooseDate(event.target.value)} /></label>
-                  {past.length > 0 && <button type="button" className="kg-quiet" onClick={() => setShowOverdue(!showOverdue)}
-                    aria-expanded={showOverdue}>Việc chưa xong từ ngày trước ({past.length}) <ChevronRight size={14} /></button>}
-                </div>
-                {showOverdue && past.length > 0 && <div className="kg-overdue-list">
-                  {past.map((task) => <div className="kg-task" key={task.id}>
-                    <div><strong>{task.title}</strong><small>{dateShort(task.date)} · {SLOTS[task.slot]} · {timeLabel(task.minutes)}</small></div>
-                    <button type="button" className="kg-secondary" disabled={locked || !canReschedule} onClick={() => {
-                      setDraft({ ...task, date: nextFit(tasks, task, upcomingDate) ?? upcomingDate });
-                    }}>Dời lịch <ArrowUpRight size={14} /></button>
-                  </div>)}
-                </div>}
-              </section>
-            </div>
-            <StudyJournal key={`${accessKey}-${date}-${!!selectedCheckIn}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
-              onDelete={(day) => requestDelete({ type: "log", day })}
-              onSave={(day, log) => save({
-                ...snapshot.data, logs: { ...checkIns, [day]: log }, dailyLog: null,
-              }, "Đã lưu check-in.")} />
-          </div>
-        </>}
+        {snapshot && <div className="kg-grid" data-journal-expanded={journalExpanded}>
+          {journalExpanded ? [journal, schedule] : [schedule, journal]}
+        </div>}
       </div>
       <Dialog open={!!draft} onOpenChange={(open) => { if (!open && !saving) setDraft(undefined); }}>
         <DialogContent className="kg-edit-dialog">

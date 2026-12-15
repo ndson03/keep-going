@@ -51,6 +51,7 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-header-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .kg-header-key code { color: var(--kg-violet); font-weight: 650; }
 .kg-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.kg-hero-actions[inert] { opacity: .55; }
 .kg-hero-actions .kg-secondary { min-height: 40px; background: var(--kg-card); white-space: nowrap; }
 .kg-hero-actions .kg-secondary:hover { background: var(--kg-soft); color: var(--kg-violet); }
 .kg-primary, .kg-secondary, .kg-icon { min-height: 40px; padding: 8px 12px; border-radius: 9px; font-size: 13px; line-height: 1.25; font-weight: 700; justify-content: center; }
@@ -75,6 +76,34 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-stats small { color: var(--kg-muted); font-size: 13px; font-weight: 500; }
 .kg-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: var(--kg-gap); align-items: start; }
 .kg-stack { display: grid; gap: var(--kg-gap); min-width: 0; }
+@media (width >= 1180px) {
+  .kg-body[data-journal-expanded=true] {
+    --kg-schedule-rail: clamp(264px, 20vw, 328px);
+    width: min(100%, calc(1160px + 2 * (var(--kg-schedule-rail) + var(--kg-gap))));
+  }
+  .kg-body[data-journal-expanded=true] > .kg-hero {
+    width: calc(100% - var(--kg-schedule-rail) - var(--kg-gap));
+    justify-self: end;
+  }
+  .kg-grid[data-journal-expanded=true] {
+    grid-template-columns: var(--kg-schedule-rail) minmax(0, 1fr);
+    grid-template-areas: "schedule journal";
+  }
+  .kg-grid[data-journal-expanded=true] > .kg-journal { grid-area: journal; }
+  .kg-grid[data-journal-expanded=true] .kg-schedule-column {
+    grid-area: schedule;
+    position: sticky;
+    top: var(--kg-gap);
+    max-height: calc(100dvh - 2 * var(--kg-gap));
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .kg-grid[data-journal-expanded=true] .kg-schedule-head { grid-template-columns: minmax(0, 1fr); }
+  .kg-grid[data-journal-expanded=true] .kg-week-nav { justify-self: start; }
+}
+@media (width < 1180px) {
+  .kg-grid[data-journal-expanded=true] { grid-template-columns: minmax(0, 1fr); }
+}
 .kg-panel { min-width: 0; border: 1px solid var(--kg-line); border-radius: var(--kg-radius); padding: var(--kg-inset); background: var(--kg-card); }
 .kg-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: var(--kg-gap); flex-wrap: wrap; }
 .kg-schedule-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
@@ -167,7 +196,15 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-table-action-badge { position: absolute; bottom: 4px; right: 4px; border-radius: 2px; background: var(--kg-card); }
 .kg-form .kg-link-editor input { flex: 1 1 185px; min-width: 0; }
 .kg-link-editor p { width: 100%; color: var(--kg-warning); font-size: 12px; }
-.kg-log-actions { font-size: 11px; color: var(--kg-muted); }
+.kg-log-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding-bottom: 8px;
+  background: var(--kg-card);
+  font-size: 11px;
+  color: var(--kg-muted);
+}
 .kg-journal-cancel { margin-left: auto; }
 .kg-markdown { display: grid; gap: 6px; padding: 10px; font-size: 14px; overflow-wrap: anywhere; }
 .kg-markdown p { white-space: pre-wrap; }
@@ -231,7 +268,7 @@ html:has(.kg) { scrollbar-gutter: stable; }
   background: var(--kg-violet);
   touch-action: none;
 }
-.kg-check-in-dialog button.kg-image-resize-handle { cursor: nwse-resize; }
+.kg .kg-image-resize-handle { cursor: nwse-resize; }
 .kg-journal-image-node[data-align=right] .kg-image-resize-handle { right: auto; left: 3px; cursor: nesw-resize; }
 .kg-image-resize-handle::after {
   content: "";
@@ -278,30 +315,6 @@ html:has(.kg) { scrollbar-gutter: stable; }
 }
 .kg-energy-radio input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--kg-violet); }
 .kg-json-dialog[data-slot=dialog-content] { max-width: min(820px, calc(100% - 24px)); }
-.kg-check-in-dialog[data-slot=dialog-content] {
-  grid-template-rows: auto minmax(0, 1fr);
-  max-width: min(960px, calc(100% - 24px));
-  height: min(90dvh, 900px);
-}
-.kg-check-in-dialog .kg-log {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-}
-.kg-check-in-dialog .kg-journal-compose {
-  display: flex;
-  flex: 1 0 160px;
-  flex-direction: column;
-  min-height: 0;
-}
-.kg-check-in-dialog .kg-rich-note {
-  display: block;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.kg-check-in-dialog .kg-rich-note .tiptap { min-height: 100%; }
 .kg-form .kg-json-input {
   height: min(45dvh, 420px);
   min-height: 140px;
@@ -335,15 +348,24 @@ html:has(.kg) { scrollbar-gutter: stable; }
   .kg-json-change-list { max-height: 180px; }
 }
 .kg-log-preview { display: grid; gap: 10px; }
+.kg-journal-actions { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.kg-journal-expand { width: 40px; min-height: 40px; background: transparent; color: var(--kg-violet); }
+.kg-journal-expand[aria-expanded=true] { background: var(--kg-violet-soft); }
+.kg-journal-preview-content { min-width: 0; }
+.kg-journal-preview-content[data-expanded=false] { max-height: min(380px, 60dvh); overflow-y: auto; }
 .kg-journal-entry { padding: 0; }
 .kg-journal-edit { background: transparent; }
 .kg-journal-compose { min-width: 0; border: 1px solid var(--kg-line); border-radius: 9px; }
 .kg-journal-compose:focus-within { border-color: var(--kg-focus); }
 .kg-journal-compose .kg-editor-toolbar {
-  position: static; border: 0; border-bottom: 1px solid var(--kg-line); border-radius: 0; background: transparent;
+  z-index: 2;
+  border: 0;
+  border-bottom: 1px solid var(--kg-line);
+  border-radius: 8px 8px 0 0;
+  background: var(--kg-card);
 }
 .kg-rich-note { padding: 0; min-width: 0; }
-.kg-rich-note .tiptap { min-height: 122px; padding: 10px; outline: none; }
+.kg-rich-note .tiptap { min-height: clamp(260px, 58dvh, 620px); padding: 12px; outline: none; }
 .kg-rich-note .tiptap > * + * { margin-top: 5px; }
 .kg-rich-note .tiptap [contenteditable=false] { cursor: default; }
 .kg-log-energy { justify-self: start; background: var(--kg-soft); color: var(--kg-accent); border-radius: 99px; padding: 4px 10px; font-size: 13px; }
