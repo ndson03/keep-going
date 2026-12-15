@@ -1,7 +1,9 @@
 import { checkInsByDate, isPlan, isRecord, type CheckIn, type Plan, type Task } from "./study-plan";
+import { sameCheckInImages } from "./check-in-images";
 
 const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done"] as const;
-const CHECK_IN_FIELDS = ["energy", "learned", "blocker", "next", "body"] as const;
+const CHECK_IN_TEXT_FIELDS = ["energy", "learned", "blocker", "next", "body"] as const;
+const CHECK_IN_FIELDS = [...CHECK_IN_TEXT_FIELDS, "images"];
 
 function changedFields<T extends object>(before: T | undefined, after: T, fields: readonly (keyof T)[]) {
   return Object.fromEntries(fields
@@ -31,7 +33,8 @@ function changedTask(before: Task | undefined, after: Task) {
 }
 
 function changedCheckIn(before: CheckIn | undefined, after: CheckIn) {
-  const fields = changedFields(before, after, CHECK_IN_FIELDS);
+  const fields = changedFields(before, after, CHECK_IN_TEXT_FIELDS);
+  if (!sameCheckInImages(before?.images, after.images)) fields.images = after.images ?? null;
   return Object.keys(fields).length ? fields : undefined;
 }
 

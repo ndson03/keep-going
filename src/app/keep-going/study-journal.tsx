@@ -1,18 +1,24 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { TableKit } from "@tiptap/extension-table";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import type { Transaction } from "@tiptap/pm/state";
 import {
-  Bold, Code, Code2, Heading2, Heading3, Italic, List, ListOrdered, NotebookPen,
-  Pencil, Quote, Redo2, Strikethrough, Trash2, Undo2, type LucideIcon,
+  BetweenHorizontalEnd, BetweenVerticalEnd, Bold, Code, Code2, Columns3, Heading2, Heading3, ImagePlus, Italic,
+  Link2, List, ListChecks, ListOrdered, Minus, NotebookPen, Pencil, Plus, Quote, Redo2, Rows3,
+  SeparatorHorizontal, Strikethrough, Table2, Trash2, Undo2, type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import toast from "react-hot-toast";
+import type { Root } from "hast";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { CHECK_IN_IMAGE_TYPES, checkInImageId, checkInImageSource } from "@/src/lib/check-in-images";
 import { canEditCheckIn, type CheckIn } from "@/src/lib/study-plan";
+import { encodeJournalImage, JournalImage, JournalImageExtension, JournalImages, JournalParagraph } from "./study-journal-image";
 
 const blankLog: CheckIn = { energy: "steady", learned: "", blocker: "", next: "" };
 const energyLabels = { low: "Cần nghỉ", steady: "Ổn định", high: "Nhiều năng lượng" } as const;
@@ -29,9 +35,29 @@ function journalText(entry: CheckIn) {
     .join("\n\n");
 }
 const editorExtensions = [
-  StarterKit.configure({ link: { openOnClick: false } }),
-  Markdown.configure({ markedOptions: { breaks: true } }),
+  StarterKit.configure({ link: { openOnClick: false }, paragraph: false }),
+  JournalParagraph,
+  TableKit.configure({ table: { renderWrapper: true } }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  JournalImageExtension,
+  Markdown.configure({ markedOptions: { breaks: true, gfm: true } }),
 ];
+
+function keepTableLineBreaks() {
+  return (root: Root) => {
+    function visit(parent: Root | Extract<Root["children"][number], { type: "element" }>, inCell = false) {
+      for (const [index, child] of parent.children.entries()) {
+        if (child.type === "element") {
+          visit(child, inCell || child.tagName === "td" || child.tagName === "th");
+        } else if (inCell && child.type === "raw" && /^<br\s*\/?>$/i.test(child.value)) {
+          parent.children[index] = { type: "element", tagName: "br", properties: {}, children: [] };
+        }
+      }
+    }
+    visit(root);
+  };
+}
 
 const fullDate = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric",
@@ -73,7 +99,12 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, onDe
       : <div className="kg-log-preview">
         <span className="kg-log-energy">{energyLabels[value.energy]}</span>
         <div className="kg-markdown kg-journal-entry">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]}>{journalText(value)}</ReactMarkdown>
+          <JournalImages.Provider value={value.images}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks]} skipHtml components={{
+                table: ({ node: _node, ...props }) => <div className="tableWrapper"><table {...props} /></div>,
+                img: ({ src, alt }) => <JournalImage source={typeof src === "string" ? src : undefined} alt={alt} />,
+              }}>{journalText(value)}</ReactMarkdown>
+          </JournalImages.Provider>
         </div>
       </div>}
     </section>
@@ -102,9 +133,13 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
 }) {
   const [draft, setDraft] = useState(value ?? blankLog);
   const [showError, setShowError] = useState(false);
-  const overLimit = (draft.body?.length ?? 0) > 4500;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addingImages = useRef(false);
+  const [processingImages, setProcessingImages] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const length = (draft.body ?? journalText(draft)).length;
   const dirty = JSON.stringify(draft) !== JSON.stringify(value ?? blankLog);
-  const canSave = !disabled && !overLimit && (!value || dirty);
+  const canSave = !disabled && !processingImages && (!value || dirty);
 
   function update(change: Partial<CheckIn>) {
     setDraft(previous => ({ ...previous, ...change }));
@@ -122,18 +157,62 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
 
   useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
 
+  async function insertImages(files: File[]) {
+    if (!files.length || !editor?.isEditable || addingImages.current) return;
+    addingImages.current = true;
+    setProcessingImages(true);
+    setImageError("");
+    let bookmark = editor.state.selection.getBookmark();
+    const remap = ({ transaction }: { transaction: Transaction }) => {
+      bookmark = bookmark.map(transaction.mapping);
+    };
+    editor.on("transaction", remap);
+    try {
+      const images: Array<{ id: string; data: string }> = [];
+      for (const file of files) {
+        images.push({ id: crypto.randomUUID(), data: await encodeJournalImage(file) });
+        if (!editor.isEditable || editor.isDestroyed) return;
+      }
+      const nodes = images.flatMap(({ id }) => [
+        { type: "image", attrs: { src: checkInImageSource(id), alt: "Ảnh check-in" } },
+        { type: "hardBreak" },
+      ]).slice(0, -1);
+      const selection = bookmark.resolve(editor.state.doc);
+      if (!editor.chain().focus().setTextSelection({ from: selection.from, to: selection.to }).insertContent(nodes).run()) {
+        throw new Error("Đặt con trỏ vào đoạn văn rồi thử chèn lại.");
+      }
+      setDraft(previous => ({
+        ...previous,
+        images: { ...previous.images, ...Object.fromEntries(images.map(({ id, data }) => [id, data])) },
+      }));
+    } catch (error) {
+      if (!editor.isDestroyed) {
+        setImageError(error instanceof DOMException ? "Không mở được ảnh này." : error instanceof Error ? error.message : "Không chèn được ảnh.");
+      }
+    } finally {
+      editor.off("transaction", remap);
+      addingImages.current = false;
+      if (!editor.isDestroyed) setProcessingImages(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || addingImages.current) return;
     setShowError(false);
-    if (overLimit) {
-      toast.error("Nội dung Check-in đã vượt 4.500 ký tự.");
-      return;
+    const entry = { ...draft };
+    if (entry.body !== undefined) entry.body = entry.body.trim();
+    if (entry.images && editor) {
+      const referenced = new Set<string>();
+      editor.state.doc.descendants(node => {
+        const id = node.type.name === "image" ? checkInImageId(node.attrs.src) : undefined;
+        if (id) referenced.add(id);
+      });
+      entry.images = Object.fromEntries(Object.entries(entry.images).filter(([id]) => referenced.has(id)));
+      if (!Object.keys(entry.images).length) delete entry.images;
     }
-    const entry = draft.body === undefined ? draft : { ...draft, body: draft.body.trim() };
     if (!await onSave(entry)) {
       setShowError(true);
-      toast.error(notice || "Không lưu được Check-in.");
     }
   }
 
@@ -155,18 +234,41 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
       </div>
     </fieldset>
     <div className="kg-journal-compose">
-      <FormatToolbar editor={editor} disabled={disabled} />
-      <EditorContent editor={editor} className="kg-markdown kg-rich-note" />
+      <input type="file" hidden ref={fileInput} accept={CHECK_IN_IMAGE_TYPES.join(",")} multiple onChange={event => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        void insertImages(files);
+      }} />
+      <FormatToolbar editor={editor} disabled={disabled} processingImages={processingImages} onChooseImages={() => fileInput.current?.click()} />
+      <JournalImages.Provider value={draft.images}>
+        <EditorContent editor={editor} className="kg-markdown kg-rich-note" onPasteCapture={event => {
+          const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
+          if (!files.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          void insertImages(files);
+        }} />
+      </JournalImages.Provider>
     </div>
+    {processingImages && <p className="kg-budget" role="status">Đang chuẩn bị ảnh…</p>}
+    {imageError && <p role="alert" className="kg-budget over">{imageError}</p>}
+    {showError && <p role="alert" className="kg-budget over">{notice || "Không lưu được Check-in."}</p>}
     <div className="kg-log-actions">
       {onDelete && <button type="button" className="kg-secondary" disabled={disabled} onClick={onDelete}><Trash2 size={16} /> Xóa</button>}
+      <span>{length.toLocaleString("vi-VN")} ký tự</span>
       <button type="button" className="kg-quiet kg-journal-cancel" disabled={saving} onClick={onCancel}>Đóng</button>
       <button className="kg-primary" disabled={!canSave}><NotebookPen size={16} /> {saving ? "Đang lưu…" : "Lưu check-in"}</button>
     </div>
   </form>;
 }
 
-function FormatToolbar({ editor, disabled }: { editor: Editor | null; disabled: boolean }) {
+function FormatToolbar({ editor, disabled, processingImages, onChooseImages }: {
+  editor: Editor | null;
+  disabled: boolean;
+  processingImages: boolean;
+  onChooseImages: () => void;
+}) {
+  const [editingLink, setEditingLink] = useState(false);
   const marks = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -176,6 +278,11 @@ function FormatToolbar({ editor, disabled }: { editor: Editor | null; disabled: 
       heading3: editor?.isActive("heading", { level: 3 }),
       bulletList: editor?.isActive("bulletList"), codeBlock: editor?.isActive("codeBlock"),
       orderedList: editor?.isActive("orderedList"), blockquote: editor?.isActive("blockquote"),
+      taskList: editor?.isActive("taskList"), link: editor?.isActive("link"),
+      canInsertTable: editor?.can().insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+      inTable: editor?.isActive("table"),
+      canAddRow: editor?.can().addRowAfter(), canDeleteRow: editor?.can().deleteRow(),
+      canAddColumn: editor?.can().addColumnAfter(), canDeleteColumn: editor?.can().deleteColumn(),
       canUndo: editor?.can().undo(), canRedo: editor?.can().redo(),
     }),
   });
@@ -184,7 +291,7 @@ function FormatToolbar({ editor, disabled }: { editor: Editor | null; disabled: 
     icon: LucideIcon;
     pressed?: boolean;
     unavailable?: boolean;
-    run: () => boolean | undefined;
+    run: () => void;
   }>> = [[
     { name: "Tiêu đề", icon: Heading2, pressed: marks?.heading2, run: () => editor?.chain().focus().toggleHeading({ level: 2 }).run() },
     { name: "Tiêu đề phụ", icon: Heading3, pressed: marks?.heading3, run: () => editor?.chain().focus().toggleHeading({ level: 3 }).run() },
@@ -196,8 +303,14 @@ function FormatToolbar({ editor, disabled }: { editor: Editor | null; disabled: 
   ], [
     { name: "Danh sách dấu đầu dòng", icon: List, pressed: marks?.bulletList, run: () => editor?.chain().focus().toggleBulletList().run() },
     { name: "Danh sách đánh số", icon: ListOrdered, pressed: marks?.orderedList, run: () => editor?.chain().focus().toggleOrderedList().run() },
+    { name: "Danh sách việc cần làm", icon: ListChecks, pressed: marks?.taskList, run: () => editor?.chain().focus().toggleTaskList().run() },
     { name: "Trích dẫn", icon: Quote, pressed: marks?.blockquote, run: () => editor?.chain().focus().toggleBlockquote().run() },
     { name: "Khối mã", icon: Code2, pressed: marks?.codeBlock, run: () => editor?.chain().focus().toggleCodeBlock().run() },
+    { name: "Đường phân cách", icon: SeparatorHorizontal, run: () => editor?.chain().focus().setHorizontalRule().run() },
+  ], [
+    { name: "Chèn hoặc sửa liên kết", icon: Link2, pressed: marks?.link || editingLink, run: () => setEditingLink(open => !open) },
+    { name: "Chèn bảng 3 × 3", icon: Table2, unavailable: !marks?.canInsertTable || marks?.inTable, run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { name: "Chèn ảnh", icon: ImagePlus, unavailable: processingImages, run: onChooseImages },
   ], [
     { name: "Hoàn tác", icon: Undo2, unavailable: !marks?.canUndo, run: () => editor?.chain().focus().undo().run() },
     { name: "Làm lại", icon: Redo2, unavailable: !marks?.canRedo, run: () => editor?.chain().focus().redo().run() },
@@ -205,9 +318,65 @@ function FormatToolbar({ editor, disabled }: { editor: Editor | null; disabled: 
   return <div className="kg-editor-toolbar" role="group" aria-label="Định dạng check-in">
     <div>{groups.map((tools) => <div key={tools[0].name} className="kg-format-group">
       {tools.map(({ name, icon: Icon, pressed, unavailable, run }) => <button key={name} type="button"
-        aria-label={name} aria-pressed={unavailable === undefined ? !!pressed : undefined}
+        aria-label={name} aria-pressed={pressed}
         title={name} disabled={disabled || !editor || unavailable}
         onMouseDown={(event) => event.preventDefault()} onClick={run}><Icon size={17} /></button>)}
     </div>)}</div>
+    {editingLink && editor && <LinkEditor editor={editor} disabled={disabled} onClose={() => setEditingLink(false)} />}
+    {marks?.inTable && editor && <div className="kg-table-actions" role="group" aria-label="Chỉnh bảng">
+      {[
+        { name: "Thêm hàng dưới", icon: BetweenHorizontalEnd, badge: Plus, enabled: marks.canAddRow, run: () => editor.chain().focus().addRowAfter().run() },
+        { name: "Thêm cột bên phải", icon: BetweenVerticalEnd, badge: Plus, enabled: marks.canAddColumn, run: () => editor.chain().focus().addColumnAfter().run() },
+        { name: "Xóa hàng", icon: Rows3, badge: Minus, danger: true, enabled: marks.canDeleteRow, run: () => editor.chain().focus().deleteRow().run() },
+        { name: "Xóa cột", icon: Columns3, badge: Minus, danger: true, enabled: marks.canDeleteColumn, run: () => editor.chain().focus().deleteColumn().run() },
+        { name: "Xóa bảng", icon: Trash2, danger: true, enabled: true, run: () => editor.chain().focus().deleteTable().run() },
+      ].map(({ name, icon: Icon, badge: Badge, danger, enabled, run }) => <button key={name} type="button"
+        aria-label={name} title={name} data-danger={danger} disabled={disabled || !enabled}
+        onMouseDown={event => event.preventDefault()} onClick={run}>
+        <Icon size={17} aria-hidden="true" />
+        {Badge && <Badge className="kg-table-action-badge" size={10} aria-hidden="true" />}
+      </button>)}
+    </div>}
+  </div>;
+}
+
+function LinkEditor({ editor, disabled, onClose }: { editor: Editor; disabled: boolean; onClose: () => void }) {
+  const [href, setHref] = useState<string>(editor.getAttributes("link").href ?? "");
+  const [error, setError] = useState(false);
+  const hasLink = editor.isActive("link");
+
+  function saveLink() {
+    if (disabled) return;
+    const address = href.trim();
+    const url = URL.canParse(address) ? new URL(address) : null;
+    if (!url || !["http:", "https:", "mailto:"].includes(url.protocol)) {
+      setError(true);
+      return;
+    }
+    const chain = editor.chain().focus();
+    const applied = editor.state.selection.empty && !hasLink
+      ? chain.insertContent({ type: "text", text: address, marks: [{ type: "link", attrs: { href: address } }] }).run()
+      : chain.extendMarkRange("link").setLink({ href: address }).run();
+    if (applied) onClose();
+  }
+
+  return <div className="kg-link-editor">
+    <input autoFocus aria-label="Địa chỉ liên kết" type="text" inputMode="url" placeholder="https://"
+      value={href} disabled={disabled} aria-invalid={error || undefined}
+      onChange={event => { setHref(event.target.value); setError(false); }}
+      onKeyDown={event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          saveLink();
+        }
+      }} />
+    <button type="button" disabled={disabled} onClick={saveLink}>Áp dụng</button>
+    {hasLink && <button type="button" disabled={disabled} onClick={() => {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      onClose();
+    }}>Gỡ liên kết</button>}
+    <button type="button" onClick={() => { onClose(); editor.commands.focus(); }}>Đóng</button>
+    {error && <p role="alert">Nhập địa chỉ bắt đầu bằng https://, http:// hoặc mailto:</p>}
   </div>;
 }

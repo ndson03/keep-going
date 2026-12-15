@@ -1,3 +1,5 @@
+import { isCheckInImage, sameCheckInImages, type CheckInImages } from "./check-in-images";
+
 export const START = "2026-12-15";
 export const PLAN_DAY = "2026-12-14";
 export const ALLOW_PAST_EDITS = true;
@@ -35,6 +37,7 @@ export type CheckIn = {
   blocker: string;
   next: string;
   body?: string;
+  images?: CheckInImages;
   checkedInAt?: string;
 };
 export type Plan = {
@@ -54,12 +57,13 @@ export function checkInsByDate(plan: Plan): Record<string, CheckIn> {
 export function sameCheckIn(a?: CheckIn, b?: CheckIn) {
   if (!a || !b) return a === b;
   return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
-    && a.next === b.next && a.body === b.body && a.checkedInAt === b.checkedInAt;
+    && a.next === b.next && a.body === b.body && sameCheckInImages(a.images, b.images)
+    && a.checkedInAt === b.checkedInAt;
 }
 export function sameCheckInContent(a?: CheckIn, b?: CheckIn) {
   if (!a || !b) return a === b;
   return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
-    && a.next === b.next && a.body === b.body;
+    && a.next === b.next && a.body === b.body && sameCheckInImages(a.images, b.images);
 }
 export function addDays(date: string, days: number) {
   const value = new Date(date + "T00:00:00Z");
@@ -132,7 +136,9 @@ export function isCheckIn(value: unknown): value is CheckIn {
     && (value.energy === "low" || value.energy === "steady" || value.energy === "high")
     && boundedText(value.learned, 1500) && boundedText(value.blocker, 1500)
     && boundedText(value.next, 1500)
-    && (value.body === undefined || boundedText(value.body, 4500))
+    && (value.body === undefined || typeof value.body === "string")
+    && (value.images === undefined || (isRecord(value.images)
+      && Object.entries(value.images).every(([id, image]) => isCheckInImage(id, image))))
     && (value.checkedInAt === undefined || (typeof value.checkedInAt === "string"
       && Number.isFinite(Date.parse(value.checkedInAt)) && value.checkedInAt.endsWith("Z")));
 }
