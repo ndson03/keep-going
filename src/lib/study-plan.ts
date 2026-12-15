@@ -1,7 +1,7 @@
 export const START = "2026-12-15";
 export const PLAN_DAY = "2026-12-14";
 export const ALLOW_PAST_EDITS = true;
-export const DEADLINE = "2027-03-31";
+export const LAST_PLAN_DAY = "2027-12-31";
 export const STUDY_KEY = "keep-going.access.v1";
 export const STUDY_KEY_ERROR = "Mã lịch cần từ 3–64 ký tự ASCII viết liền, không dấu.";
 
@@ -10,6 +10,7 @@ export function normalizeStudyKey(input: string) {
   return /^[!-~]{3,64}$/.test(trimmed) ? trimmed.toLowerCase() : null;
 }
 export const WEEK_TOPIC_LIMIT = 160;
+export const TASK_DESCRIPTION_LIMIT = 800;
 
 export const SLOTS = {
   work: "Công ty",
@@ -23,6 +24,7 @@ export type Task = {
   id: string;
   date: string;
   title: string;
+  description?: string;
   slot: Slot;
   minutes: number;
   done: boolean;
@@ -76,7 +78,7 @@ export function earliestTaskDate(today: string) {
 }
 
 export function canEditCheckIn(day: string, today: string) {
-  return day >= PLAN_DAY && (day === today || (ALLOW_PAST_EDITS && day < today));
+  return day >= PLAN_DAY && day <= LAST_PLAN_DAY && (day === today || (ALLOW_PAST_EDITS && day < today));
 }
 
 export function weekStart(date: string) {
@@ -99,6 +101,7 @@ function boundedText(value: unknown, limit: number): value is string {
 
 function hasTaskFields(value: Record<string, unknown>) {
   return isDate(value.date) && boundedText(value.title, 320) && value.title.trim() !== ""
+    && (value.description === undefined || boundedText(value.description, TASK_DESCRIPTION_LIMIT))
     && typeof value.slot === "string" && Object.hasOwn(SLOTS, value.slot)
     && typeof value.minutes === "number" && Number.isInteger(value.minutes)
     && value.minutes >= 5 && value.minutes <= 240;

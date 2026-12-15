@@ -4,7 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { ArrowRight, Braces, Check, Minus, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { isPlan, isRecord, PLAN_DAY, todayInVietnam, weekStart, type Plan } from "@/src/lib/study-plan";
+import { isPlan, isRecord, LAST_PLAN_DAY, PLAN_DAY, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, type Plan } from "@/src/lib/study-plan";
 
 type TaskChange = { kind: "added" | "changed" | "removed"; before?: Plan["tasks"][number]; after?: Plan["tasks"][number] };
 type TopicChange = { week: string; before?: string; after?: string };
@@ -17,21 +17,24 @@ const sortTasks = <T extends Plan["tasks"][number]>(tasks: T[]) => [...tasks].so
 const dateLabel = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
 const displayDate = (date: string) => dateLabel.format(new Date(date + "T00:00:00Z"));
 
-export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
+export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
   plan: Plan;
+  version: number;
   disabled: boolean;
   saving: boolean;
   onSave: (plan: Plan) => Promise<boolean>;
 }) {
-  const [editor, setEditor] = useState<{ text: string; from: string }>();
+  const [editor, setEditor] = useState<{ text: string; from: string; version: number }>();
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review>();
   const [showReview, setShowReview] = useState(false);
 
   function openEditor() {
     const from = firstDate();
-    const weekTopics = Object.fromEntries(Object.entries(plan.weekTopics ?? {}).filter(([week]) => week >= weekStart(from)));
-    setEditor({ from, text: JSON.stringify({ tasks: sortTasks(plan.tasks.filter(task => task.date >= from)), weekTopics }, null, 2) });
+    const weekTopics = Object.fromEntries(Object.entries(plan.weekTopics ?? {}).filter(([week]) => week >= weekStart(from) && week <= LAST_PLAN_DAY));
+    setEditor({ from, version, text: JSON.stringify({
+      tasks: sortTasks(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY)), weekTopics,
+    }, null, 2) });
     setReview(undefined);
     setError("");
   }
@@ -42,35 +45,38 @@ export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
     setReview(undefined);
     try {
       if (firstDate() !== editor.from) throw new Error("Đã sang ngày mới. Mở lại trình sửa JSON để tải phạm vi mới.");
+      if (version !== editor.version) throw new Error("Lịch đã đổi. Sao chép chỉnh sửa rồi mở lại trình sửa JSON.");
       const parsed: unknown = JSON.parse(editor.text);
-      if (!isRecord(parsed) || !Array.isArray(parsed.tasks) || !isRecord(parsed.weekTopics)) {
-        throw new Error("JSON cần có mảng tasks và đối tượng weekTopics.");
+      if (!isRecord(parsed) || !Array.isArray(parsed.tasks) || (parsed.weekTopics !== undefined && !isRecord(parsed.weekTopics))) {
+        throw new Error("JSON cần có mảng tasks. Nếu có weekTopics, hãy dùng một đối tượng.");
       }
       const { from } = editor;
       const firstWeek = weekStart(from);
       const oldTopics = plan.weekTopics ?? {};
-      const pastTopics = Object.fromEntries(Object.entries(oldTopics).filter(([week]) => week < firstWeek));
-      const pastTasks = plan.tasks.filter(task => task.date < from);
-      const weekTopics = { ...pastTopics, ...parsed.weekTopics };
+      const outsideTopics = Object.fromEntries(Object.entries(oldTopics).filter(([week]) => week < firstWeek || week > LAST_PLAN_DAY));
+      const outsideTasks = plan.tasks.filter(task => task.date < from || task.date > LAST_PLAN_DAY);
+      const original = new Map(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY).map(task => [task.id, task]));
+      const weekTopics = parsed.weekTopics === undefined ? oldTopics : { ...outsideTopics, ...parsed.weekTopics };
       const candidate: unknown = {
         ...plan,
-        tasks: [...pastTasks, ...parsed.tasks.map((task: unknown) =>
+        tasks: [...outsideTasks, ...parsed.tasks.map((task: unknown) =>
           isRecord(task) ? {
             id: task.id ?? crypto.randomUUID(), date: task.date, title: task.title,
             slot: task.slot, minutes: task.minutes, done: task.done ?? false,
+            description: task.description === undefined && typeof task.id === "string"
+              ? original.get(task.id)?.description : task.description,
           } : task)],
         weekTopics,
       };
       if (!isPlan(candidate)) {
-        throw new Error("Kiểm tra ngày, tiêu đề, thời lượng, slot, ID trùng và các khóa ngày thứ Hai trong weekTopics.");
+        throw new Error(`Kiểm tra ngày, tiêu đề, thời lượng, slot, ID, weekTopics và description (chuỗi tối đa ${TASK_DESCRIPTION_LIMIT} ký tự).`);
       }
-      if (candidate.tasks.slice(pastTasks.length).some(task => task.date < from)
-        || Object.keys(parsed.weekTopics).some(week => week < firstWeek)) {
-        throw new Error("Chỉ có thể sửa công việc từ ngày bắt đầu và chủ đề từ tuần tương ứng.");
+      if (candidate.tasks.slice(outsideTasks.length).some(task => task.date < from || task.date > LAST_PLAN_DAY)
+        || Object.keys(parsed.weekTopics ?? {}).some(week => week < firstWeek || week > LAST_PLAN_DAY)) {
+        throw new Error(`Công việc phải nằm trong khoảng ${from} đến ${LAST_PLAN_DAY}. Chủ đề dùng các tuần trong khoảng này.`);
       }
       candidate.tasks = sortTasks(candidate.tasks);
-      const original = new Map(plan.tasks.filter(task => task.date >= from).map(task => [task.id, task]));
-      const next = new Map(candidate.tasks.filter(task => task.date >= from).map(task => [task.id, task]));
+      const next = new Map(candidate.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY).map(task => [task.id, task]));
       const topicKeys = new Set([...Object.keys(oldTopics), ...Object.keys(weekTopics)]);
       const taskChanges: TaskChange[] = [];
       for (const after of next.values()) {
@@ -78,7 +84,7 @@ export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
         if (!before) {
           taskChanges.push({ kind: "added", after });
         } else if (before.date !== after.date || before.title !== after.title || before.slot !== after.slot
-          || before.minutes !== after.minutes || before.done !== after.done) {
+          || before.minutes !== after.minutes || before.done !== after.done || before.description !== after.description) {
           taskChanges.push({ kind: "changed", before, after });
         }
       }
@@ -100,6 +106,10 @@ export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
 
   async function apply() {
     if (!review || !editor || disabled) return;
+    if (version !== editor.version) {
+      toast.error("Lịch đã đổi. Mở lại trình sửa JSON để tải bản mới.");
+      return;
+    }
     if (editor.from !== firstDate()) {
       const message = "Đã sang ngày mới. Mở lại trình sửa JSON để tải phạm vi mới.";
       setError(message);
@@ -128,8 +138,9 @@ export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
           Dán lịch mới hoặc sửa trực tiếp. Giữ ID để cập nhật việc hiện có. Bỏ ID để thêm việc. Xóa một mục khỏi mảng để gỡ việc đó khỏi lịch.
         </DialogDescription>
         {editor && <div className="kg-form">
-          <p className="kg-budget">Toàn bộ công việc từ {editor.from} · Slot hợp lệ <code>work</code>, <code>home</code>, <code>english</code>, <code>career</code>.</p>
-          <p className="kg-budget">Trong <code>weekTopics</code>, dùng ngày thứ Hai dạng <code>YYYY-MM-DD</code> làm khóa.</p>
+          <p className="kg-budget">Công việc từ {editor.from} đến {LAST_PLAN_DAY} · Slot hợp lệ <code>work</code>, <code>home</code>, <code>english</code>, <code>career</code>.</p>
+          <p className="kg-budget"><code>weekTopics</code> đặt tên tuần theo ngày thứ Hai (<code>YYYY-MM-DD</code>). Bỏ trường này để giữ tên tuần hiện có.</p>
+          <p className="kg-budget"><code>description</code> là nội dung học. Với việc đã có, bỏ trường này để giữ mô tả cũ hoặc nhập <code>""</code> để xóa.</p>
           <textarea className="kg-json-input" aria-label="JSON lịch học" spellCheck={false} value={editor.text} readOnly={saving}
             onChange={event => {
               setEditor({ ...editor, text: event.target.value });
@@ -184,11 +195,15 @@ export function StudyJsonEditor({ plan, disabled, saving, onSave }: {
                     {change.before && <div className="kg-json-value removed">
                       <strong>{change.before.title}</strong>
                       <small>{displayDate(change.before.date)} · {slotNames[change.before.slot]} · {change.before.minutes} phút{change.before.done ? " · Đã xong" : ""}</small>
+                      {change.before.description && change.before.description !== change.after?.description &&
+                        <p className="kg-json-description">{change.before.description}</p>}
                     </div>}
                     {change.before && change.after && <ArrowRight size={15} aria-hidden="true" />}
                     {change.after && <div className="kg-json-value added">
                       <strong>{change.after.title}</strong>
                       <small>{displayDate(change.after.date)} · {slotNames[change.after.slot]} · {change.after.minutes} phút{change.after.done ? " · Đã xong" : ""}</small>
+                      {change.after.description && change.after.description !== change.before?.description &&
+                        <p className="kg-json-description">{change.after.description}</p>}
                     </div>}
                     <span className="kg-json-kind">{change.kind === "added" ? "Thêm" : change.kind === "changed" ? "Sửa" : "Xóa"}</span>
                   </div>

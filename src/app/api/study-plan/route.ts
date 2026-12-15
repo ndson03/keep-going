@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
-import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, todayInVietnam } from "@/src/lib/study-plan";
+import { applyStudyChanges } from "@/src/lib/study-changes";
+import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, LAST_PLAN_DAY, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, todayInVietnam } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
 
 export const runtime = "nodejs";
@@ -64,6 +65,14 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  return savePlan(request, false);
+}
+
+export async function PATCH(request: Request) {
+  return savePlan(request, true);
+}
+
+async function savePlan(request: Request, partial: boolean) {
   const id = owner(request);
   if (!id) return json({ error: STUDY_KEY_ERROR }, 400);
 
@@ -76,12 +85,11 @@ export async function PUT(request: Request) {
     return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   }
   if (!isRecord(body) || typeof body.version !== "number" || !Number.isSafeInteger(body.version)
-    || body.version < 1 || !isPlan(body.data)) {
+    || body.version < 1 || (partial ? !isRecord(body.changes) : !isPlan(body.data))) {
     return json({ error: "Lịch hoặc phiên bản không hợp lệ." }, 400);
   }
 
   const { version } = body;
-  const data = updatePlanStart(body.data);
   try {
     const current = await prisma.studyPlan.findUnique({
       where: { id }, select: { version: true, data: true },
@@ -89,11 +97,19 @@ export async function PUT(request: Request) {
     if (!current || current.version !== version) return conflict();
     if (!isPlan(current.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
     const previous = updatePlanStart(current.data);
-    const pastDates = new Map(previous.tasks.map((task) => [task.id, task.date]));
+    const data = partial
+      ? applyStudyChanges(previous, body.changes)
+      : isPlan(body.data) ? updatePlanStart(body.data) : null;
+    if (!data) return json({ error: "Lịch hoặc thay đổi không hợp lệ." }, 400);
+    const previousDates = new Map(previous.tasks.map((task) => [task.id, task.date]));
     const today = todayInVietnam();
-    if (data.tasks.some((task) => task.date < earliestTaskDate(today)
-      && pastDates.get(task.id) !== task.date)) {
+    if (data.tasks.some((task) => (task.date < earliestTaskDate(today) || task.date > LAST_PLAN_DAY)
+      && previousDates.get(task.id) !== task.date)) {
       return json({ error: "Ngày công việc nằm ngoài phạm vi chỉnh sửa." }, 400);
+    }
+    if (Object.entries(data.weekTopics ?? {}).some(([week, topic]) =>
+      week > LAST_PLAN_DAY && previous.weekTopics?.[week] !== topic)) {
+      return json({ error: "Chủ đề tuần nằm ngoài phạm vi lịch." }, 400);
     }
     const oldLogs = checkInsByDate(previous);
     const submittedLogs = checkInsByDate(data);
@@ -110,6 +126,9 @@ export async function PUT(request: Request) {
     }
     data.logs = newLogs;
     data.dailyLog = null;
+    if (partial && JSON.stringify({ version, data }).length > 1_200_000) {
+      return json({ error: "Lộ trình vượt giới hạn lưu trữ." }, 413);
+    }
     const result = await prisma.studyPlan.updateMany({
       where: { id, version }, data: { data, version: { increment: 1 } },
     });

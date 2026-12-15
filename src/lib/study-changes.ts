@@ -1,0 +1,118 @@
+import { checkInsByDate, isPlan, isRecord, type CheckIn, type Plan, type Task } from "./study-plan";
+
+const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done"] as const;
+const CHECK_IN_FIELDS = ["energy", "learned", "blocker", "next", "body"] as const;
+
+function changedFields<T extends object>(before: T | undefined, after: T, fields: readonly (keyof T)[]) {
+  return Object.fromEntries(fields
+    .filter(field => before?.[field] !== after[field])
+    .map(field => [field, after[field] ?? null]));
+}
+
+function changedEntries<T>(
+  before: ReadonlyMap<string, T>,
+  after: ReadonlyMap<string, T>,
+  change: (before: T | undefined, after: T) => unknown,
+) {
+  const entries = new Map<string, unknown>();
+  for (const [key, next] of after) {
+    const value = change(before.get(key), next);
+    if (value !== undefined) entries.set(key, value);
+  }
+  for (const key of before.keys()) {
+    if (!after.has(key)) entries.set(key, null);
+  }
+  return entries.size ? Object.fromEntries(entries) : undefined;
+}
+
+function changedTask(before: Task | undefined, after: Task) {
+  const fields = changedFields(before, after, TASK_FIELDS);
+  return Object.keys(fields).length ? fields : undefined;
+}
+
+function changedCheckIn(before: CheckIn | undefined, after: CheckIn) {
+  const fields = changedFields(before, after, CHECK_IN_FIELDS);
+  return Object.keys(fields).length ? fields : undefined;
+}
+
+export function createStudyChanges(before: Plan, after: Plan) {
+  const previousTasks = new Map(before.tasks.map(task => [task.id, task]));
+  const nextTasks = new Map(after.tasks.map(task => [task.id, task]));
+  const tasks = changedEntries(previousTasks, nextTasks, changedTask);
+  const defaultOrder = [
+    ...[...previousTasks.keys()].filter(id => nextTasks.has(id)),
+    ...Object.keys(tasks ?? {}).filter(id => !previousTasks.has(id)),
+  ];
+  return {
+    tasks,
+    taskOrder: after.tasks.some((task, index) => task.id !== defaultOrder[index])
+      ? after.tasks.map(task => task.id) : undefined,
+    logs: changedEntries(
+      new Map(Object.entries(checkInsByDate(before))),
+      new Map(Object.entries(checkInsByDate(after))),
+      changedCheckIn,
+    ),
+    weekTopics: changedEntries(
+      new Map(Object.entries(before.weekTopics ?? {})),
+      new Map(Object.entries(after.weekTopics ?? {})),
+      (oldTopic, newTopic) => oldTopic === newTopic ? undefined : newTopic,
+    ),
+  };
+}
+
+function applyEntryChanges<T>(
+  entries: Map<string, T>,
+  changes: unknown,
+  apply: (previous: T | undefined, value: unknown, key: string) => T | undefined,
+) {
+  if (changes === undefined) return true;
+  if (!isRecord(changes)) return false;
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) {
+      entries.delete(key);
+      continue;
+    }
+    const next = apply(entries.get(key), value, key);
+    if (next === undefined) return false;
+    entries.set(key, next);
+  }
+  return true;
+}
+
+function applyFields<T extends object>(previous: T, value: unknown, fields: readonly string[]): T | undefined {
+  if (!isRecord(value) || Object.keys(value).some(field => !fields.includes(field))) return;
+  const next = { ...previous } as Record<string, unknown>;
+  for (const [field, changed] of Object.entries(value)) {
+    if (changed === null) delete next[field];
+    else next[field] = changed;
+  }
+  return next as T;
+}
+
+export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
+  if (!isRecord(changes)
+    || Object.keys(changes).some(key => !["tasks", "taskOrder", "logs", "weekTopics"].includes(key))) return null;
+
+  const tasks = new Map<string, Partial<Task>>(plan.tasks.map(task => [task.id, task]));
+  const logs = new Map<string, Partial<CheckIn>>(Object.entries(checkInsByDate(plan)));
+  const topics = new Map(Object.entries(plan.weekTopics ?? {}));
+  if (!applyEntryChanges(tasks, changes.tasks, (task, value, id) => applyFields(task ?? { id }, value, TASK_FIELDS))
+    || !applyEntryChanges(logs, changes.logs, (log, value) => applyFields(log ?? {}, value, CHECK_IN_FIELDS))
+    || !applyEntryChanges(topics, changes.weekTopics, (_, value) => typeof value === "string" ? value : undefined)) return null;
+
+  let orderedTasks = [...tasks.values()];
+  if (changes.taskOrder !== undefined) {
+    const order = changes.taskOrder;
+    if (!Array.isArray(order) || order.length !== tasks.size || new Set(order).size !== tasks.size
+      || !order.every(id => typeof id === "string" && tasks.has(id))) return null;
+    orderedTasks = order.map(id => tasks.get(id)!);
+  }
+  const next = {
+    ...plan,
+    tasks: orderedTasks,
+    logs: Object.fromEntries(logs),
+    dailyLog: null,
+    ...(changes.weekTopics === undefined ? {} : { weekTopics: Object.fromEntries(topics) }),
+  };
+  return isPlan(next) ? next : null;
+}

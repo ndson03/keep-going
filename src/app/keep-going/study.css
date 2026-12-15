@@ -298,11 +298,20 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-day:hover { border-color: var(--kg-focus); }
 .kg-day[aria-current=date]:not(.active) { border-color: var(--kg-focus); }
 .kg-tasks { display: grid; gap: 6px; margin-bottom: 14px; }
-.kg-tasks .kg-task {
-  padding: 8px 10px;
+.kg-task-card, .kg-tasks > .kg-task {
   border: 1px solid var(--kg-line);
   border-radius: 10px;
   background: var(--kg-bg);
+}
+.kg-tasks .kg-task { padding: 8px 10px; }
+.kg-task-card .kg-task { border: 0; }
+.kg-task-card .kg-task-description { margin: 0 10px 9px 35px; }
+.kg-task-description { min-width: 0; font-size: 13px; }
+.kg-task-description > summary { width: fit-content; cursor: pointer; color: var(--kg-violet); }
+.kg-task-description > p, .kg-json-description {
+  margin-top: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .kg-overview-hero h1 {
@@ -329,7 +338,7 @@ html:has(.kg) { scrollbar-gutter: stable; }
   background: var(--kg-card);
 }
 .kg-overview[open] { border-color: var(--kg-focus); }
-.kg-overview summary {
+.kg-overview > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(90px, 130px) auto;
   align-items: center;
@@ -339,13 +348,13 @@ html:has(.kg) { scrollbar-gutter: stable; }
   cursor: pointer;
   list-style: none;
 }
-.kg-overview summary::-webkit-details-marker { display: none; }
-.kg-overview summary:hover { background: var(--kg-bg); }
+.kg-overview > summary::-webkit-details-marker { display: none; }
+.kg-overview > summary:hover { background: var(--kg-bg); }
 .kg-overview-topic { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .kg-overview-topic small, .kg-overview-progress span { color: var(--kg-muted); font-size: 12px; }
 .kg-overview-progress { display: grid; gap: 5px; text-align: right; }
 .kg-overview-chevron { color: var(--kg-muted); }
-.kg-overview[open] .kg-overview-chevron { transform: rotate(90deg); }
+.kg-overview[open] > summary .kg-overview-chevron { transform: rotate(90deg); }
 .kg-overview-progress progress, .kg-overview-total progress {
   appearance: none;
   width: 100%;
@@ -388,7 +397,7 @@ html:has(.kg) { scrollbar-gutter: stable; }
   .kg-overview-hero h1 { font-size: clamp(27px, 6vw, 35px); }
   .kg-overview-hero p { font-size: 13px; }
   .kg-overview-total { width: 100%; }
-  .kg-overview summary { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; gap: 6px 10px; }
+  .kg-overview > summary { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; gap: 6px 10px; }
   .kg-overview-chevron { grid-column: 2; grid-row: 1 / span 2; }
   .kg-overview-progress { grid-column: 1; text-align: left; }
   .kg-energy-radio { gap: 8px 12px; }
@@ -403,11 +412,6 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-access h1 span { color: var(--kg-violet); }
 .kg-access-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-block: 18px 14px; }
 .kg-access-modes [aria-pressed=true] { background: var(--kg-violet-soft); color: var(--kg-violet); border-color: var(--kg-focus); }
-.kg-template-options { display: grid; gap: 6px; }
-.kg-template-options legend { color: var(--kg-muted); font-size: 13px; margin-bottom: 5px; }
-.kg-form .kg-template-options label { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--kg-line); border-radius: 9px; background: var(--kg-card); }
-.kg-template-options label:has(input:checked) { border-color: var(--kg-focus); }
-.kg-template-options input { accent-color: var(--kg-violet); }
 .kg-key-field { display: grid; gap: 5px; }
 .kg-edit-dialog .kg-access-modes { margin-block: 0; }
 .kg-access-submit { position: relative; padding-inline: 32px; }
