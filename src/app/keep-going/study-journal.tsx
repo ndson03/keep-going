@@ -82,6 +82,7 @@ type JournalProps = {
 
 export function StudyJournal({ day, today, value, disabled, saving, notice, view, onViewChange, onDelete, onSave }: JournalProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewBeforeEdit = useRef<"compact" | "expanded">("compact");
   const canEdit = canEditCheckIn(day, today);
   const editing = view === "edit" && canEdit;
   const expanded = view !== "compact";
@@ -89,8 +90,8 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
   const expandLabel = expanded ? "Thu gọn Check-in" : "Mở rộng Check-in";
   const ExpandIcon = expanded ? Minimize2 : Expand;
 
-  function finishEditing() {
-    onViewChange("expanded");
+  function finishEditing(next: "compact" | "expanded") {
+    onViewChange(next);
     heading.current?.focus();
   }
 
@@ -105,6 +106,7 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
         {!editing && <div className="kg-journal-actions">
           {canEdit && <button type="button" className="kg-secondary kg-journal-edit" disabled={disabled}
             onClick={() => {
+              viewBeforeEdit.current = expanded ? "expanded" : "compact";
               onViewChange("edit");
               heading.current?.focus({ preventScroll: true });
             }}>
@@ -118,11 +120,11 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
       </div>
       <div id="kg-journal-content">
         {editing ? <JournalForm value={value} disabled={disabled} saving={saving} notice={notice}
-          onCancel={finishEditing}
+          onCancel={() => finishEditing(viewBeforeEdit.current)}
           onDelete={value ? () => onDelete(day) : undefined}
           onSave={async entry => {
             const saved = await onSave(day, entry);
-            if (saved) finishEditing();
+            if (saved) finishEditing("expanded");
             return saved;
           }} />
           : day > today ? <p>Chưa đến ngày check-in.</p>

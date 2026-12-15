@@ -78,12 +78,8 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-stack { display: grid; gap: var(--kg-gap); min-width: 0; }
 @media (width >= 1180px) {
   .kg-body[data-journal-expanded=true] {
-    --kg-schedule-rail: clamp(264px, 20vw, 328px);
-    width: min(100%, calc(1160px + 2 * (var(--kg-schedule-rail) + var(--kg-gap))));
-  }
-  .kg-body[data-journal-expanded=true] > .kg-hero {
-    width: calc(100% - var(--kg-schedule-rail) - var(--kg-gap));
-    justify-self: end;
+    --kg-schedule-rail: clamp(326px, 25vw, 392px);
+    width: min(100%, 1850px);
   }
   .kg-grid[data-journal-expanded=true] {
     grid-template-columns: var(--kg-schedule-rail) minmax(0, 1fr);
