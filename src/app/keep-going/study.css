@@ -50,9 +50,6 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-hero p { color: var(--kg-muted); }
 .kg-header-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .kg-header-key code { color: var(--kg-violet); font-weight: 650; }
-.kg-header-key .kg-secondary { min-height: 20px; padding: 1px 4px; border-color: var(--kg-line); border-radius: 5px; background: transparent; color: var(--kg-muted); font-size: 10px; gap: 4px; }
-.kg-header-key .kg-secondary:hover:not(:disabled) { border-color: var(--kg-focus); background: transparent; color: var(--kg-violet); }
-.kg-header-key .kg-secondary svg { width: 11px; height: 11px; }
 .kg-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .kg-hero-actions .kg-secondary { min-height: 40px; background: var(--kg-card); white-space: nowrap; }
 .kg-hero-actions .kg-secondary:hover { background: var(--kg-soft); color: var(--kg-violet); }

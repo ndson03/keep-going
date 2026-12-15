@@ -465,11 +465,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         <div>
           <h1 id="kg-overview-title">Tổng quan lộ trình</h1>
           {last && <p>{dateFull(upcomingDate)} – {dateFull(last)} · {weeks.length} tuần</p>}
-          <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code>{switchControl}</div>
+          <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code></div>
           {snapshot && <div className="kg-hero-actions">
             <Link className="kg-secondary" href="/keep-going"><CalendarDays size={16} /> Lịch theo ngày</Link>
             <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
               onSave={data => save(data, "Đã lưu lịch từ JSON.")} />
+            {switchControl}
           </div>}
         </div>
         {snapshot && <div className="kg-overview-total"><span>{visibleTasks.length} công việc</span></div>}
@@ -518,10 +519,11 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <div>
             <h1 id="kg-title">Keep Going<span>.</span></h1>
             {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
-            <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code>{switchControl}</div>
+            <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code></div>
             <div className="kg-hero-actions">
               <button className="kg-secondary" onClick={() => chooseDate(today)}><CalendarDays size={16} /> Về hôm nay</button>
               <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
+              {switchControl}
             </div>
           </div>
         </section>

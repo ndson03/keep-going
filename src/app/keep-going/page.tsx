@@ -3,7 +3,7 @@ import { StudyDashboard } from "./study-dashboard";
 import "./study.css";
 
 export const metadata: Metadata = {
-  title: "Keep Going · Lộ trình Fullstack",
+  title: "Keep Going",
   description: "Theo dõi lộ trình Java Spring Boot, check-in và điều chỉnh kế hoạch học tập.",
 };
 
