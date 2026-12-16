@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
-  ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
-  ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Trash2,
+  ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Gift,
+  ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2, TreePine,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
@@ -65,15 +65,43 @@ function rememberKey(key: string) {
   } catch { /* The current page can still use the key. */ }
 }
 
+function ChristmasDecoration() {
+  return <div className="kg-christmas-decoration" aria-hidden="true">
+    <div className="kg-christmas-lights">
+      {Array.from({ length: 12 }, (_, index) => <span key={index} />)}
+    </div>
+    <div className="kg-christmas-snow">
+      <Snowflake size={19} />
+      <Snowflake size={12} />
+      <Snowflake size={24} />
+      <Snowflake size={15} />
+      <Snowflake size={11} />
+      <Snowflake size={17} />
+      <Snowflake size={10} />
+      <Snowflake size={14} />
+    </div>
+  </div>;
+}
+
+function ChristmasArtwork() {
+  return <div className="kg-christmas-artwork" aria-hidden="true">
+    <TreePine strokeWidth={0.75} />
+    <Gift strokeWidth={0.9} />
+  </div>;
+}
+
 function StudyLoading({ overview }: { overview: boolean }) {
   return <main className="kg" aria-busy="true">
     <div className="kg-body kg-stack">
       <span className="sr-only" role="status">Đang tải lịch học</span>
-      <div className={`kg-hero${overview ? " kg-overview-hero" : ""}`} aria-hidden="true">
-        <div>
-          <h1><span className="kg-skeleton">{overview ? "Tổng quan lộ trình" : "Keep Going."}</span></h1>
-          <p><span className="kg-skeleton">{overview ? "14/12 – 31/03 · 16 tuần" : "React / Next.js → Java Spring Boot & Ops"}</span></p>
-          <p className="kg-header-key"><span className="kg-skeleton">Mã lịch</span> <code className="kg-skeleton">ma-lich</code></p>
+      <div className={`kg-hero ${overview ? "kg-overview-hero" : "kg-christmas"}`} aria-hidden="true">
+        {!overview && <ChristmasDecoration />}
+        <div className="kg-hero-content">
+          <div className="kg-hero-copy">
+            <h1><span className="kg-skeleton">{overview ? "Tổng quan lộ trình" : "Keep Going."}</span></h1>
+            <p><span className="kg-skeleton">{overview ? "14/12 – 31/03 · 16 tuần" : "React / Next.js → Java Spring Boot & Ops"}</span></p>
+            <p className="kg-header-key"><span className="kg-skeleton">Mã lịch</span> <code className="kg-skeleton">ma-lich</code></p>
+          </div>
           <div className="kg-hero-actions">
             {(overview ? ["Lịch theo ngày", "Sửa lịch bằng JSON", "Đổi lịch"]
               : ["Về hôm nay", "Tổng quan lộ trình", "Đổi lịch"]).map(label =>
@@ -84,7 +112,7 @@ function StudyLoading({ overview }: { overview: boolean }) {
           <strong><span className="kg-skeleton">00 / 000</span></strong>
           <span className="kg-skeleton">Việc đã xong</span>
           <progress value={0} max={1} />
-        </div> : <div className="kg-orbit kg-skeleton" />}
+        </div> : <ChristmasArtwork />}
       </div>
       {overview ? <div className="kg-overview-weeks" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
@@ -435,8 +463,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   if (initializing && !snapshot) return <StudyLoading overview={overview} />;
   if (!snapshot) return <main className="kg">
     <div className="kg-body kg-access">
-      <section className="kg-panel" aria-labelledby="kg-access-title">
-        <h1 id="kg-access-title">Keep Going<span>.</span></h1>
+      <section className={`kg-panel${overview ? "" : " kg-christmas"}`} aria-labelledby="kg-access-title">
+        {!overview && <ChristmasDecoration />}
+        <div className="kg-access-heading">
+          <h1 id="kg-access-title">Keep Going<span>.</span></h1>
+          {!overview && <ChristmasArtwork />}
+        </div>
         {accessForm}
       </section>
     </div>
@@ -601,17 +633,21 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   return (
     <main className="kg">
       <div className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
-        <section className="kg-hero" aria-labelledby="kg-title">
-          <div>
-            <h1 id="kg-title">Keep Going<span>.</span></h1>
-            {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
-            <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code></div>
+        <section className="kg-hero kg-christmas" aria-labelledby="kg-title">
+          <ChristmasDecoration />
+          <div className="kg-hero-content">
+            <div className="kg-hero-copy">
+              <h1 id="kg-title">Keep Going<span>.</span></h1>
+              {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
+              <div className="kg-header-key"><span>Mã lịch</span><code>{accessKey}</code></div>
+            </div>
             <div className="kg-hero-actions" inert={journalEditing}>
               <button className="kg-secondary" onClick={() => chooseDate(today)}><CalendarDays size={16} /> Về hôm nay</button>
               <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
               {switchControl}
             </div>
           </div>
+          <ChristmasArtwork />
         </section>
 
 

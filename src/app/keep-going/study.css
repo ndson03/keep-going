@@ -61,13 +61,6 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-secondary:hover, .kg-icon:hover { border-color: var(--kg-focus); }
 .kg-icon { flex: none; width: 34px; min-height: 34px; padding: 0; }
 .kg :is(.kg-primary, .kg-secondary, .kg-icon, .kg-quiet) svg { flex-shrink: 0; }
-.kg-orbit {
-  width: clamp(94px, 14vw, 156px); aspect-ratio: 1; border-radius: 50%; padding: 6px;
-  background: conic-gradient(var(--kg-violet) var(--kg-progress), #dcd0ed 0); box-shadow: 0 0 0 5px #ffffff80;
-}
-.kg-orbit div { height: 100%; border-radius: 50%; background: var(--kg-card); display: grid; place-content: center; text-align: center; }
-.kg-orbit strong { font-size: clamp(32px, 5vw, 48px); line-height: 1.15; letter-spacing: -.06em; }
-.kg-orbit span { color: var(--kg-muted); font-size: 9px; letter-spacing: .095em; font-weight: 700; }
 .kg-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--kg-gap); }
 .kg-stats > div { display: flex; align-items: flex-start; gap: 10px; min-width: 0; background: var(--kg-card); border: 1px solid var(--kg-line); border-radius: var(--kg-radius); padding: 12px var(--kg-inset); }
 .kg-stats svg { width: 19px; flex-shrink: 0; color: var(--kg-accent); }
@@ -393,9 +386,6 @@ html:has(.kg) { scrollbar-gutter: stable; }
   .kg-hero { gap: 10px; }
   .kg-hero h1 { font-size: clamp(35px, 9.5vw, 48px); }
   .kg-hero p { font-size: 12px; }
-  .kg-orbit { width: 83px; padding: 4px; box-shadow: 0 0 0 5px #ffffff80; }
-  .kg-orbit strong { font-size: 25px; }
-  .kg-orbit span { font-size: 7px; }
   .kg-stats > div { padding: 8px; }
   .kg-stats span { overflow-wrap: anywhere; }
   .kg-stats strong { font-size: 16px; }
@@ -536,7 +526,7 @@ html:has(.kg) { scrollbar-gutter: stable; }
 .kg-skeleton-summary { pointer-events: none; }
 .kg .kg-skeleton, .kg .kg-skeleton * { color: transparent; }
 .kg .kg-skeleton { background: #e8e0f0; }
-.kg-skeleton:not(.kg-orbit, .kg-day, .kg-icon, .kg-secondary) { border-radius: 5px; }
+.kg-skeleton:not(.kg-day, .kg-icon, .kg-secondary) { border-radius: 5px; }
 @media (prefers-reduced-motion: no-preference) {
   .kg .kg-skeleton {
     background: linear-gradient(105deg, #e8e0f0 25%, #f8f4fc 45%, #e8e0f0 65%);
@@ -547,3 +537,107 @@ html:has(.kg) { scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) { .kg-loading-spinner { animation: none; } }
 @keyframes kg-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes kg-spin { to { transform: rotate(360deg); } }
+
+.kg .kg-christmas {
+  --kg-christmas-art-width: clamp(144px, 22vw, 200px);
+  --kg-christmas-art-gap: clamp(10px, 2vw, 24px);
+  position: relative;
+  isolation: isolate;
+  padding-top: calc(var(--kg-inset) + 18px);
+  border-color: #cdded1;
+  background: radial-gradient(ellipse at top right, #dcebe0, transparent 68%), #fffcf5;
+}
+.kg-hero.kg-christmas,
+.kg-christmas .kg-access-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--kg-christmas-art-width);
+  align-items: center;
+  column-gap: var(--kg-christmas-art-gap);
+}
+.kg-panel.kg-christmas { --kg-christmas-art-width: clamp(102px, 30vw, 146px); }
+.kg-christmas h1 span,
+.kg-christmas .kg-header-key code { color: #226046; }
+.kg-christmas-decoration {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.kg-christmas-lights {
+  position: absolute;
+  inset: 3px var(--kg-inset) auto;
+  display: flex;
+  justify-content: space-around;
+  border-top: 1px solid #63836f;
+  border-radius: 50% 50% 0 0;
+}
+.kg-christmas-lights span {
+  width: 7px;
+  height: 10px;
+  margin-top: 2px;
+  border-radius: 2px 2px 50% 50%;
+  color: #a6404d;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor, 0 -3px 0 -1px #476452;
+  transform: rotate(-10deg);
+}
+.kg-christmas-lights span:nth-child(3n + 2) { color: #b47b25; transform: rotate(10deg); }
+.kg-christmas-lights span:nth-child(3n) { color: #32785a; transform: none; }
+.kg-christmas-snow {
+  position: absolute;
+  top: 21px;
+  right: calc(var(--kg-inset) + var(--kg-christmas-art-width) + var(--kg-christmas-art-gap));
+  width: min(48%, 360px);
+  height: 137px;
+  overflow: clip;
+  color: #396f58;
+}
+.kg-christmas-snow svg { position: absolute; opacity: .38; }
+.kg-christmas-snow svg:nth-child(1) { top: 18%; right: 69%; }
+.kg-christmas-snow svg:nth-child(2) { top: 1%; right: 46%; }
+.kg-christmas-snow svg:nth-child(3) { top: 38%; right: 17%; }
+.kg-christmas-snow svg:nth-child(4) { top: 67%; right: 58%; }
+.kg-christmas-snow svg:nth-child(5) { top: 73%; right: 3%; }
+.kg-christmas-snow svg:nth-child(6) { top: 43%; right: 89%; }
+.kg-christmas-snow svg:nth-child(7) { top: 86%; right: 76%; }
+.kg-christmas-snow svg:nth-child(8) { top: 8%; right: 8%; }
+.kg-christmas-artwork {
+  display: grid;
+  align-items: end;
+  justify-items: start;
+  color: #426752;
+}
+.kg-christmas-artwork svg {
+  grid-area: 1 / 1;
+  width: 80%;
+  height: auto;
+  fill: #c8dfce;
+}
+.kg-christmas-artwork svg:last-child {
+  width: 43%;
+  justify-self: end;
+  fill: #edf5ec;
+}
+@media (max-width: 525px) {
+  .kg-hero.kg-christmas { --kg-christmas-art-width: clamp(104px, 35vw, 158px); row-gap: 8px; }
+  .kg-christmas .kg-hero-content { display: contents; }
+  .kg-christmas .kg-hero-copy { grid-area: 1 / 1; }
+  .kg-christmas .kg-hero-copy h1 { font-size: clamp(29px, 8.6vw, 45px); }
+  .kg-hero.kg-christmas > .kg-christmas-artwork { grid-area: 1 / 2; }
+  .kg-christmas .kg-hero-actions { grid-column: 1 / -1; margin-top: 0; }
+  .kg-christmas-lights span:nth-child(n + 8),
+  .kg-christmas-snow svg:nth-child(n + 5) { display: none; }
+  .kg-christmas-snow { width: 31%; height: 95px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kg-christmas-snow svg { animation: kg-christmas-drift 3.6s ease-out both; }
+  .kg-christmas-snow svg:nth-child(even) { animation-delay: .55s; }
+  .kg-christmas-snow svg:nth-child(3n) { animation-delay: .9s; }
+}
+@keyframes kg-christmas-drift {
+  from { transform: translate(19px, -82px) rotate(-28deg); opacity: 0; }
+  35% { opacity: .57; }
+  to { transform: translate(0, 0) rotate(0); opacity: .38; }
+}
