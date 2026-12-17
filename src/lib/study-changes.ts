@@ -1,4 +1,4 @@
-import { checkInsByDate, isPlan, isRecord, type CheckIn, type Plan, type Task } from "./study-plan";
+import { checkInsByDate, isPlan, isRecord, sameStudySettings, studySettings, type CheckIn, type Plan, type Task } from "./study-plan";
 import { sameCheckInImages } from "./check-in-images";
 
 const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done"] as const;
@@ -46,6 +46,7 @@ export function createStudyChanges(before: Plan, after: Plan) {
     ...[...previousTasks.keys()].filter(id => nextTasks.has(id)),
     ...Object.keys(tasks ?? {}).filter(id => !previousTasks.has(id)),
   ];
+  const settings = studySettings(after);
   return {
     tasks,
     taskOrder: after.tasks.some((task, index) => task.id !== defaultOrder[index])
@@ -60,6 +61,7 @@ export function createStudyChanges(before: Plan, after: Plan) {
       new Map(Object.entries(after.weekTopics ?? {})),
       (oldTopic, newTopic) => oldTopic === newTopic ? undefined : newTopic,
     ),
+    settings: sameStudySettings(studySettings(before), settings) ? undefined : settings,
   };
 }
 
@@ -94,7 +96,7 @@ function applyFields<T extends object>(previous: T, value: unknown, fields: read
 
 export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
   if (!isRecord(changes)
-    || Object.keys(changes).some(key => !["tasks", "taskOrder", "logs", "weekTopics"].includes(key))) return null;
+    || Object.keys(changes).some(key => !["tasks", "taskOrder", "logs", "weekTopics", "settings"].includes(key))) return null;
 
   const tasks = new Map<string, Partial<Task>>(plan.tasks.map(task => [task.id, task]));
   const logs = new Map<string, Partial<CheckIn>>(Object.entries(checkInsByDate(plan)));
@@ -116,6 +118,7 @@ export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
     logs: Object.fromEntries(logs),
     dailyLog: null,
     ...(changes.weekTopics === undefined ? {} : { weekTopics: Object.fromEntries(topics) }),
+    ...(changes.settings === undefined ? {} : { settings: changes.settings }),
   };
   return isPlan(next) ? next : null;
 }

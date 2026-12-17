@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { applyStudyChanges } from "@/src/lib/study-changes";
-import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isStudySelectionId, LAST_PLAN_DAY, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, STUDY_PLAN_NAME_LIMIT, todayInVietnam } from "@/src/lib/study-plan";
+import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isStudySelectionId, isStudyTaskTypeList, LAST_PLAN_DAY, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
 
 export const runtime = "nodejs";
@@ -93,6 +93,17 @@ export async function PATCH(request: Request) {
   return savePlan(request, true);
 }
 
+function replacementPlan(input: unknown, previous: Plan) {
+  if (!isRecord(input)) return null;
+  const data = { ...input };
+  if (data.settings === undefined && previous.settings !== undefined) {
+    data.settings = previous.settings;
+  } else if (isRecord(data.settings) && data.settings.taskTypes === undefined && previous.settings?.taskTypes) {
+    data.settings = { ...data.settings, taskTypes: previous.settings.taskTypes };
+  }
+  return isPlan(data) ? updatePlanStart(data) : null;
+}
+
 async function savePlan(request: Request, partial: boolean) {
   const where = selectedPlan(request);
   if (!where) return json({ error: "Lịch đã chọn không hợp lệ." }, 400);
@@ -118,9 +129,16 @@ async function savePlan(request: Request, partial: boolean) {
     if (!current || current.version !== version) return conflict();
     if (!isPlan(current.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
     const previous = updatePlanStart(current.data);
+    const submitted = partial ? body.changes : body.data;
+    if (isRecord(submitted) && isRecord(submitted.settings) && isStudyTaskTypeList(submitted.settings.taskTypes)) {
+      const typeIds = new Set(submitted.settings.taskTypes.map(type => type.id));
+      if (previous.tasks.some(task => !typeIds.has(task.slot))) {
+        return json({ error: "Không thể xóa loại còn công việc sử dụng." }, 400);
+      }
+    }
     const data = partial
       ? applyStudyChanges(previous, body.changes)
-      : isPlan(body.data) ? updatePlanStart(body.data) : null;
+      : replacementPlan(body.data, previous);
     if (!data) return json({ error: "Lịch hoặc thay đổi không hợp lệ." }, 400);
     const previousDates = new Map(previous.tasks.map((task) => [task.id, task.date]));
     const today = todayInVietnam();

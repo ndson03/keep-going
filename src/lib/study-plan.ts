@@ -15,6 +15,8 @@ export function normalizeStudyKey(input: string) {
 }
 export const WEEK_TOPIC_LIMIT = 160;
 export const TASK_DESCRIPTION_LIMIT = 800;
+export const STUDY_TASK_TYPE_NAME_LIMIT = 40;
+export const MAX_DAILY_STUDY_MINUTES = 24 * 60;
 
 export const SLOTS = {
   work: "Công ty",
@@ -23,7 +25,28 @@ export const SLOTS = {
   career: "Ôn tập & ứng tuyển",
 } as const;
 
-export type Slot = keyof typeof SLOTS;
+export type Slot = string;
+export type StudyTimeGroup = "work" | "home";
+export type StudyTimeTargets = Record<"work" | "home", number>;
+export type StudyTaskType = {
+  id: string;
+  name: string;
+  timeGroup: StudyTimeGroup;
+};
+export type StudySettings = { dailyTargets: StudyTimeTargets; taskTypes: StudyTaskType[] };
+const DEFAULT_STUDY_SETTINGS: StudySettings = {
+  dailyTargets: { work: 120, home: 120 },
+  taskTypes: Object.entries(SLOTS).map(([id, name]) => ({ id, name, timeGroup: id === "work" ? "work" : "home" })),
+};
+
+export function sameStudySettings(a: StudySettings, b: StudySettings) {
+  return a.dailyTargets.work === b.dailyTargets.work && a.dailyTargets.home === b.dailyTargets.home
+    && a.taskTypes.length === b.taskTypes.length && a.taskTypes.every((type, index) => {
+      const other = b.taskTypes[index];
+      return type.id === other.id && type.name === other.name && type.timeGroup === other.timeGroup;
+    });
+}
+
 export type Task = {
   id: string;
   date: string;
@@ -49,9 +72,17 @@ export type Plan = {
   startDate?: string;
   weekTopics?: Record<string, string>;
   template?: "fullstack" | "blank";
+  settings?: { dailyTargets: StudyTimeTargets; taskTypes?: StudyTaskType[] };
 };
 export type Snapshot = { data: Plan; version: number };
 export type StudyPlanSummary = { selectionId: string; name: string | null; updatedAt: string };
+
+export function studySettings(plan?: Plan): StudySettings {
+  return {
+    dailyTargets: plan?.settings?.dailyTargets ?? DEFAULT_STUDY_SETTINGS.dailyTargets,
+    taskTypes: plan?.settings?.taskTypes ?? DEFAULT_STUDY_SETTINGS.taskTypes,
+  };
+}
 
 export function isStudySelectionId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
@@ -116,10 +147,28 @@ function boundedText(value: unknown, limit: number): value is string {
   return typeof value === "string" && value.length <= limit;
 }
 
-function hasTaskFields(value: Record<string, unknown>) {
+function isDailyTarget(value: unknown) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DAILY_STUDY_MINUTES;
+}
+
+export function isStudyTimeTargets(value: unknown): value is StudyTimeTargets {
+  return isRecord(value) && isDailyTarget(value.work) && isDailyTarget(value.home);
+}
+
+function isStudyTaskType(value: unknown): value is StudyTaskType {
+  return isRecord(value) && boundedText(value.id, 80) && value.id.trim() !== ""
+    && boundedText(value.name, STUDY_TASK_TYPE_NAME_LIMIT) && value.name.trim() !== ""
+    && (value.timeGroup === "work" || value.timeGroup === "home");
+}
+
+export function isStudyTaskTypeList(value: unknown): value is StudyTaskType[] {
+  return Array.isArray(value) && value.every(isStudyTaskType) && new Set(value.map(type => type.id)).size === value.length;
+}
+
+function hasTaskFields(value: Record<string, unknown>, typeIds: ReadonlySet<string>) {
   return isDate(value.date) && boundedText(value.title, 320) && value.title.trim() !== ""
     && (value.description === undefined || boundedText(value.description, TASK_DESCRIPTION_LIMIT))
-    && typeof value.slot === "string" && Object.hasOwn(SLOTS, value.slot)
+    && typeof value.slot === "string" && typeIds.has(value.slot)
     && typeof value.minutes === "number" && Number.isInteger(value.minutes)
     && value.minutes >= 5 && value.minutes <= 240;
 }
@@ -128,6 +177,7 @@ export function isPlan(value: unknown): value is Plan {
   if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
     || !isRecord(value.logs) || Object.keys(value.logs).length > 730
     || (value.template !== undefined && value.template !== "fullstack" && value.template !== "blank")
+    || (value.settings !== undefined && (!isRecord(value.settings) || !isStudyTimeTargets(value.settings.dailyTargets)))
     || (value.startDate !== undefined && !isDate(value.startDate))
     || (value.weekTopics !== undefined && (!isRecord(value.weekTopics)
       || !Object.entries(value.weekTopics).every(([date, topic]) => isDate(date)
@@ -135,10 +185,13 @@ export function isPlan(value: unknown): value is Plan {
         && boundedText(topic, WEEK_TOPIC_LIMIT) && topic.trim() !== "")))
     || (value.dailyLog != null && (!isRecord(value.dailyLog)
       || !isDate(value.dailyLog.date) || !isCheckIn(value.dailyLog.entry)))) return false;
+  const configuredTypes = isRecord(value.settings) ? value.settings.taskTypes : undefined;
+  if (configuredTypes !== undefined && !isStudyTaskTypeList(configuredTypes)) return false;
   const ids = new Set<string>();
+  const typeIds = new Set((configuredTypes ?? DEFAULT_STUDY_SETTINGS.taskTypes).map(type => type.id));
   for (const task of value.tasks) {
     if (!isRecord(task) || !boundedText(task.id, 80) || !task.id || ids.has(task.id)
-      || typeof task.done !== "boolean" || !hasTaskFields(task)) return false;
+      || typeof task.done !== "boolean" || !hasTaskFields(task, typeIds)) return false;
     ids.add(task.id);
   }
   return Object.entries(value.logs).every(([date, log]) => isDate(date) && isCheckIn(log));

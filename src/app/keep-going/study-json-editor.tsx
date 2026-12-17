@@ -4,16 +4,11 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { ArrowRight, Braces, Check, Minus, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { isPlan, isRecord, LAST_PLAN_DAY, PLAN_DAY, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, type Plan } from "@/src/lib/study-plan";
+import { isPlan, isRecord, LAST_PLAN_DAY, PLAN_DAY, studySettings, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, type Plan, type Task } from "@/src/lib/study-plan";
 
 type TaskChange = { kind: "added" | "changed" | "removed"; before?: Plan["tasks"][number]; after?: Plan["tasks"][number] };
 type TopicChange = { week: string; before?: string; after?: string };
 type Review = { plan: Plan; taskChanges: TaskChange[]; topicChanges: TopicChange[] };
-const slotNames = { work: "Công ty", home: "Ở nhà", english: "Tiếng Anh", career: "Ôn tập & ứng tuyển" };
-const slotOrder = ["work", "home", "english", "career"];
-const sortTasks = <T extends Plan["tasks"][number]>(tasks: T[]) => [...tasks].sort((a, b) =>
-  a.date.localeCompare(b.date) || slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot)
-  || a.title.localeCompare(b.title, "vi"));
 const dateLabel = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
 const displayDate = (date: string) => dateLabel.format(new Date(date + "T00:00:00Z"));
 
@@ -28,12 +23,18 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review>();
   const [showReview, setShowReview] = useState(false);
+  const { taskTypes } = studySettings(plan);
+  const typeOrder = new Map(taskTypes.map((type, index) => [type.id, index]));
+  const typeLabel = (task: Task) => taskTypes.find(type => type.id === task.slot)?.name ?? task.slot;
+  const sortTasks = (tasks: Task[]) => [...tasks].sort((a, b) => a.date.localeCompare(b.date)
+    || (typeOrder.get(a.slot) ?? 0) - (typeOrder.get(b.slot) ?? 0) || a.title.localeCompare(b.title, "vi"));
 
   function openEditor() {
     const from = firstDate();
     const weekTopics = Object.fromEntries(Object.entries(plan.weekTopics ?? {}).filter(([week]) => week >= weekStart(from) && week <= LAST_PLAN_DAY));
     setEditor({ from, version, text: JSON.stringify({
-      tasks: sortTasks(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY)), weekTopics,
+      tasks: sortTasks(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY)),
+      weekTopics,
     }, null, 2) });
     setReview(undefined);
     setError("");
@@ -59,13 +60,17 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
       const weekTopics = parsed.weekTopics === undefined ? oldTopics : { ...outsideTopics, ...parsed.weekTopics };
       const candidate: unknown = {
         ...plan,
-        tasks: [...outsideTasks, ...parsed.tasks.map((task: unknown) =>
-          isRecord(task) ? {
+        tasks: [...outsideTasks, ...parsed.tasks.map((task: unknown, index) => {
+          if (!isRecord(task)) return task;
+          const slot = typeof task.slot === "string" ? task.slot.trim() : undefined;
+          if (!slot || !typeOrder.has(slot)) throw new Error(`Công việc thứ ${index + 1} có mã loại không hợp lệ. Hãy chọn mã trong danh sách loại công việc.`);
+          return {
             id: task.id ?? crypto.randomUUID(), date: task.date, title: task.title,
-            slot: task.slot, minutes: task.minutes, done: task.done ?? false,
+            slot, minutes: task.minutes, done: task.done ?? false,
             description: task.description === undefined && typeof task.id === "string"
               ? original.get(task.id)?.description : task.description,
-          } : task)],
+          };
+        })],
         weekTopics,
       };
       if (!isPlan(candidate)) {
@@ -138,7 +143,11 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
           Dán lịch mới hoặc sửa trực tiếp. Giữ ID để cập nhật việc hiện có. Bỏ ID để thêm việc. Xóa một mục khỏi mảng để gỡ việc đó khỏi lịch.
         </DialogDescription>
         {editor && <div className="kg-form">
-          <p className="kg-budget">Công việc từ {editor.from} đến {LAST_PLAN_DAY} · Slot hợp lệ <code>work</code>, <code>home</code>, <code>english</code>, <code>career</code>.</p>
+          <p className="kg-budget">Công việc từ {editor.from} đến {LAST_PLAN_DAY}. Mã loại trong JSON<br />
+            {taskTypes.length ? taskTypes.map((type, index) => <span key={type.id}>
+              {index > 0 && ", "}<code>{type.id}</code> ({type.name})
+            </span>) : "Chưa có loại công việc"}.
+          </p>
           <p className="kg-budget"><code>weekTopics</code> đặt tên tuần theo ngày thứ Hai (<code>YYYY-MM-DD</code>). Bỏ trường này để giữ tên tuần hiện có.</p>
           <p className="kg-budget"><code>description</code> là nội dung học. Với việc đã có, bỏ trường này để giữ mô tả cũ hoặc nhập <code>""</code> để xóa.</p>
           <textarea className="kg-json-input" aria-label="JSON lịch học" spellCheck={false} value={editor.text} readOnly={saving}
@@ -194,14 +203,14 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
                   <div className="kg-json-diff">
                     {change.before && <div className="kg-json-value removed">
                       <strong>{change.before.title}</strong>
-                      <small>{displayDate(change.before.date)} · {slotNames[change.before.slot]} · {change.before.minutes} phút{change.before.done ? " · Đã xong" : ""}</small>
+                      <small>{displayDate(change.before.date)} · {typeLabel(change.before)} · {change.before.minutes} phút{change.before.done ? " · Đã xong" : ""}</small>
                       {change.before.description && change.before.description !== change.after?.description &&
                         <p className="kg-json-description">{change.before.description}</p>}
                     </div>}
                     {change.before && change.after && <ArrowRight size={15} aria-hidden="true" />}
                     {change.after && <div className="kg-json-value added">
                       <strong>{change.after.title}</strong>
-                      <small>{displayDate(change.after.date)} · {slotNames[change.after.slot]} · {change.after.minutes} phút{change.after.done ? " · Đã xong" : ""}</small>
+                      <small>{displayDate(change.after.date)} · {typeLabel(change.after)} · {change.after.minutes} phút{change.after.done ? " · Đã xong" : ""}</small>
                       {change.after.description && change.after.description !== change.before?.description &&
                         <p className="kg-json-description">{change.after.description}</p>}
                     </div>}
