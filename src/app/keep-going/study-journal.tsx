@@ -9,7 +9,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import type { Transaction } from "@tiptap/pm/state";
 import {
   BetweenHorizontalEnd, BetweenVerticalEnd, Bold, Code, Code2, Columns3, Expand, Heading2, Heading3, ImagePlus, Italic,
-  Link2, List, ListChecks, ListOrdered, Minimize2, Minus, NotebookPen, Pencil, Plus, Quote, Redo2, Rows3,
+  Link2, List, ListChecks, ListOrdered, LoaderCircle, Minimize2, Minus, NotebookPen, Pencil, Plus, Quote, Redo2, Rows3,
   SeparatorHorizontal, Strikethrough, Table2, Trash2, Undo2, type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -87,6 +87,7 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
   const editing = view === "edit" && canEdit;
   const expanded = view !== "compact";
   const dateLabel = fullDate.format(new Date(day + "T00:00:00Z"));
+  const editLabel = value ? "Chỉnh sửa Check-in" : "Tạo Check-in";
   const expandLabel = expanded ? "Thu gọn Check-in" : "Mở rộng Check-in";
   const ExpandIcon = expanded ? Minimize2 : Expand;
 
@@ -104,13 +105,14 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
           {value?.checkedInAt && <p className="kg-journal-time">Đã check-in lúc {checkInTime.format(new Date(value.checkedInAt))}</p>}
         </div>
         {!editing && <div className="kg-journal-actions">
-          {canEdit && <button type="button" className="kg-secondary kg-journal-edit" disabled={disabled}
+          {canEdit && <button type="button" className={`${value ? "kg-icon" : "kg-secondary"} kg-journal-edit`} disabled={disabled}
+            aria-label={editLabel} title={editLabel}
             onClick={() => {
               viewBeforeEdit.current = expanded ? "expanded" : "compact";
               onViewChange("edit");
               heading.current?.focus({ preventScroll: true });
             }}>
-              <Pencil size={15} /> {value ? "Chỉnh sửa" : "Check-in"}
+              <Pencil size={15} aria-hidden="true" /> {!value && "Check-in"}
           </button>}
           <button type="button" className="kg-icon kg-journal-expand" onClick={() => onViewChange(expanded ? "compact" : "expanded")}
             aria-expanded={expanded} aria-controls="kg-journal-content" aria-label={expandLabel} title={expandLabel}>
@@ -188,7 +190,6 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
   const addingImages = useRef(false);
   const [processingImages, setProcessingImages] = useState(false);
   const [imageError, setImageError] = useState("");
-  const length = (draft.body ?? journalText(draft)).length;
   const dirty = JSON.stringify(draft) !== JSON.stringify(value ?? blankLog);
   const canSave = !disabled && !processingImages && (!value || dirty);
 
@@ -305,10 +306,13 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
     {imageError && <p role="alert" className="kg-budget over">{imageError}</p>}
     {showError && <p role="alert" className="kg-budget over">{notice || "Không lưu được Check-in."}</p>}
     <div className="kg-log-actions">
-      {onDelete && <button type="button" className="kg-secondary" disabled={disabled} onClick={onDelete}><Trash2 size={16} /> Xóa</button>}
-      <span>{length.toLocaleString("vi-VN")} ký tự</span>
+      {onDelete && <button type="button" className="kg-secondary kg-danger" disabled={disabled} onClick={onDelete}
+        aria-label="Xóa Check-in" title="Xóa Check-in"><Trash2 size={16} aria-hidden="true" /></button>}
       <button type="button" className="kg-quiet kg-journal-cancel" disabled={saving} onClick={onCancel}>Hủy</button>
-      <button className="kg-primary" disabled={!canSave}><NotebookPen size={16} /> {saving ? "Đang lưu…" : "Lưu check-in"}</button>
+      <button className="kg-primary" disabled={!canSave} aria-busy={saving}>
+        {saving ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <NotebookPen size={16} aria-hidden="true" />}
+        Lưu
+      </button>
     </div>
   </form>;
 }
