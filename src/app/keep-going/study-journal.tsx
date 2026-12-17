@@ -17,6 +17,7 @@ import remarkGfm from "remark-gfm";
 import type { Root } from "hast";
 import { CHECK_IN_IMAGE_TYPES, checkInImageId, checkInImageSource } from "@/src/lib/check-in-images";
 import { canEditCheckIn, type CheckIn } from "@/src/lib/study-plan";
+import { highlightJournalCode, JournalCodeBlock, JournalCodePreview } from "./study-journal-code";
 import { encodeJournalImage, JournalImage, JournalImageExtension, JournalImages, JournalParagraph } from "./study-journal-image";
 
 const blankLog: CheckIn = { energy: "steady", learned: "", blocker: "", next: "" };
@@ -34,8 +35,9 @@ function journalText(entry: CheckIn) {
     .join("\n\n");
 }
 const editorExtensions = [
-  StarterKit.configure({ link: { openOnClick: false }, paragraph: false }),
+  StarterKit.configure({ link: { openOnClick: false }, paragraph: false, codeBlock: false }),
   JournalParagraph,
+  JournalCodeBlock,
   TableKit.configure({ table: { renderWrapper: true } }),
   TaskList,
   TaskItem.configure({ nested: true }),
@@ -140,7 +142,8 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
 function JournalEntry({ entry }: { entry: CheckIn }) {
   return <div className="kg-markdown kg-journal-entry">
     <JournalImages.Provider value={entry.images}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks]} skipHtml components={{
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks, highlightJournalCode]} skipHtml components={{
+        pre: JournalCodePreview,
         table: ({ node: _node, ...props }) => <div className="tableWrapper"><table {...props} /></div>,
         img: ({ src, alt }) => <JournalImage source={typeof src === "string" ? src : undefined} alt={alt} />,
       }}>{journalText(entry)}</ReactMarkdown>
