@@ -5,13 +5,13 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
-  ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
+  Flame, ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
 import {
   addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isStudySelectionId, LAST_PLAN_DAY, normalizeStudyKey,
-  PLAN_DAY, SLOTS, START, STUDY_KEY, STUDY_PLAN_NAME_LIMIT, STUDY_SELECTION_KEY, studySettings, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
+  PLAN_DAY, SLOTS, START, STUDY_KEY, STUDY_PLAN_NAME_LIMIT, STUDY_SELECTION_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
   type Plan, type Snapshot, type StudyPlanSummary, type StudyTaskType, type StudyTimeGroup, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
@@ -106,7 +106,11 @@ function StudyLoading({ overview }: { overview: boolean }) {
         <div>
           <h1><span className="kg-skeleton kg-skeleton-title" /></h1>
           <p><span className="kg-skeleton kg-skeleton-subtitle" /></p>
-          <p className="kg-header-key"><span className="kg-skeleton">Lịch</span> <strong className="kg-skeleton">Tên lịch</strong></p>
+          <div className="kg-header-key">
+            <span className="kg-skeleton">Lịch</span>
+            <strong className="kg-skeleton">Tên lịch</strong>
+            <span className="kg-streak kg-skeleton"><Flame size={13} aria-hidden="true" /><span>00</span></span>
+          </div>
           <div className="kg-hero-actions">
             {(overview ? ["Lịch theo ngày", "Sửa lịch bằng JSON", "Đổi lịch", "Cài đặt lịch"]
               : ["Tổng quan lộ trình", "Đổi lịch", "Cài đặt lịch"]).map(label =>
@@ -144,7 +148,7 @@ function StudyLoading({ overview }: { overview: boolean }) {
               {SHORT_DAYS.map(day => <div className="kg-day kg-skeleton" key={day}><span>{day}</span><strong>00</strong><i /></div>)}
             </div>
             <div className="kg-task-head">
-              <div><h3><span className="kg-skeleton">Hôm nay</span></h3><span className="kg-skeleton">00/00 việc đã xong</span></div>
+              <div><h3><span className="kg-skeleton">Hôm nay</span></h3><span className="kg-skeleton">00 việc</span></div>
               <span className="kg-secondary kg-skeleton"><Plus size={16} /> Thêm việc</span>
             </div>
             <div className="kg-time">
@@ -152,7 +156,12 @@ function StudyLoading({ overview }: { overview: boolean }) {
               <span className="kg-skeleton">Ở nhà <strong>00 phút / 2 giờ</strong></span>
             </div>
             <div className="kg-tasks">
-              <div className="kg-task"><strong className="kg-skeleton">Tên công việc trong lịch</strong><span className="kg-icon kg-skeleton" /></div>
+              <div className="kg-task-card">
+                <div className="kg-task">
+                  <span className="kg-skeleton">Tên công việc trong lịch</span>
+                  <span className="kg-icon kg-skeleton" />
+                </div>
+              </div>
             </div>
             <div className="kg-schedule-footer">
               <div className="kg-schedule-navigation">
@@ -555,6 +564,19 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const settingsControl = <StudySettingsDialog key={selectionId} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
+  const streak = studyStreak(tasks, today);
+  const streakState = streak.completedToday ? "active" : streak.count > 0 ? "pending" : "idle";
+  const streakTitle = streak.count > 0 && !streak.completedToday
+    ? `Chuỗi ${streak.count} ngày học liên tục (hôm nay chưa hoàn thành việc nào)`
+    : `Chuỗi ${streak.count} ngày học liên tục`;
+  const planHeader = activePlan && <div className="kg-header-key">
+    <span>Lịch</span>
+    <strong>{planLabel(activePlan)}</strong>
+    {snapshot && <span className="kg-streak" data-state={streakState} title={streakTitle} aria-label={streakTitle}>
+      <Flame size={13} fill={streak.completedToday ? "currentColor" : "none"} aria-hidden="true" />
+      <span>{streak.count}</span>
+    </span>}
+  </div>;
 
   if (overview) {
     const visibleTasks = tasks.filter(task => task.date >= upcomingDate && task.date <= LAST_PLAN_DAY);
@@ -574,7 +596,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         <div>
           <h1 id="kg-overview-title">Tổng quan lộ trình</h1>
           {last && <p>{dateFull(upcomingDate)} – {dateFull(last)} · {weeks.length} tuần</p>}
-          {activePlan && <div className="kg-header-key"><span>Lịch</span><strong>{planLabel(activePlan)}</strong></div>}
+          {planHeader}
           {snapshot && <div className="kg-hero-actions">
             <Link className="kg-secondary" href="/keep-going"><CalendarDays size={16} /> Lịch theo ngày</Link>
             <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
@@ -717,8 +739,8 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <ChristmasDecoration />
           <div>
             <h1 id="kg-title">Keep Going<span>.</span></h1>
-            {hasRoadmap && <p>React / Next.js → Java Spring Boot & Ops</p>}
-            {activePlan && <div className="kg-header-key"><span>Lịch</span><strong>{planLabel(activePlan)}</strong></div>}
+            <p>How you do anything is how you do everything.</p>
+            {planHeader}
             <div className="kg-hero-actions" inert={journalEditing}>
               <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
               {switchControl}

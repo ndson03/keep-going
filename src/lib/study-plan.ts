@@ -221,3 +221,19 @@ export function isCheckIn(value: unknown): value is CheckIn {
     && (value.checkedInAt === undefined || (typeof value.checkedInAt === "string"
       && Number.isFinite(Date.parse(value.checkedInAt)) && value.checkedInAt.endsWith("Z")));
 }
+
+/** Count consecutive study days ending today (or yesterday if today has no completed task yet). */
+export function studyStreak(tasks: readonly Task[], today: string): { count: number; completedToday: boolean } {
+  const doneDays = new Set<string>();
+  for (const task of tasks) {
+    if (task.done && task.date <= today) doneDays.add(task.date);
+  }
+  const completedToday = doneDays.has(today);
+  let cursor = completedToday ? today : addDays(today, -1);
+  let count = 0;
+  while (doneDays.has(cursor)) {
+    count += 1;
+    cursor = addDays(cursor, -1);
+  }
+  return { count, completedToday };
+}

@@ -66,8 +66,11 @@ html:has(.kg) {
 .kg-hero h1 { font-size: clamp(45px, 8vw, 80px); line-height: 1; letter-spacing: -.065em; font-weight: 760; margin: 10px 0; }
 .kg-hero h1 span { color: var(--kg-pine); }
 .kg-hero p { color: var(--kg-muted); }
-.kg-header-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.kg-header-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .kg-header-key strong { color: var(--kg-pine); font-weight: 650; }
+.kg-streak { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.35; border: 1px solid var(--kg-line); background: var(--kg-soft); color: var(--kg-muted); }
+.kg-streak[data-state=active] { background: #fff1e6; color: #c2410c; border-color: #f4b886; }
+.kg-streak[data-state=pending] { background: var(--kg-gold-soft); color: var(--kg-focus); border-color: var(--kg-gold-line); }
 .kg-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .kg-hero-actions[inert] { opacity: .55; }
 .kg-hero-actions .kg-secondary { min-height: 40px; background: var(--kg-card); white-space: nowrap; }
@@ -593,13 +596,13 @@ html:has(.kg) {
 .kg-skeleton-summary { pointer-events: none; }
 .kg .kg-skeleton, .kg .kg-skeleton * { color: transparent; }
 .kg .kg-skeleton { background: var(--kg-green-glow); }
-.kg-skeleton:not(.kg-day, .kg-icon, .kg-secondary) { border-radius: 5px; }
-.kg-hero-actions .kg-skeleton { border-color: transparent; }
+.kg-skeleton:not(.kg-day, .kg-icon, .kg-secondary, .kg-streak) { border-radius: 5px; }
+:is(.kg-hero-actions, .kg-header-key) .kg-skeleton { border-color: transparent; }
 .kg-skeleton-action-icon { flex: none; width: 16px; height: 16px; }
 .kg-skeleton-title, .kg-skeleton-subtitle { display: block; }
-.kg-skeleton-title { width: min(100%, 5em); height: .85em; }
+.kg-skeleton-title { width: min(100%, 5.5em); height: 1em; }
 .kg-overview-hero .kg-skeleton-title { width: min(100%, 7.5em); }
-.kg-skeleton-subtitle { width: min(100%, 18em); height: .9em; }
+.kg-skeleton-subtitle { width: min(100%, 20em); height: 1.15em; }
 @media (prefers-reduced-motion: no-preference) {
   .kg .kg-skeleton {
     background: linear-gradient(105deg, var(--kg-green-glow) 25%, var(--kg-soft) 45%, var(--kg-green-glow) 65%);
