@@ -4,7 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { ArrowRight, Braces, Check, Minus, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { isPlan, isRecord, LAST_PLAN_DAY, PLAN_DAY, studySettings, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, type Plan, type Task } from "@/src/lib/study-plan";
+import { isPlan, isRecord, LAST_PLAN_DAY, PLAN_DAY, studySettings, studyTaskTypeCodes, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, type Plan, type Task } from "@/src/lib/study-plan";
 
 type TaskChange = { kind: "added" | "changed" | "removed"; before?: Plan["tasks"][number]; after?: Plan["tasks"][number] };
 type TopicChange = { week: string; before?: string; after?: string };
@@ -24,6 +24,9 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
   const [review, setReview] = useState<Review>();
   const [showReview, setShowReview] = useState(false);
   const { taskTypes } = studySettings(plan);
+  const typeCodes = studyTaskTypeCodes(taskTypes);
+  const codeById = new Map(typeCodes.map(type => [type.id, type.code]));
+  const idByCode = new Map(typeCodes.flatMap(type => [[type.code, type.id], [type.id, type.id]]));
   const typeOrder = new Map(taskTypes.map((type, index) => [type.id, index]));
   const typeLabel = (task: Task) => taskTypes.find(type => type.id === task.slot)?.name ?? task.slot;
   const sortTasks = (tasks: Task[]) => [...tasks].sort((a, b) => a.date.localeCompare(b.date)
@@ -33,7 +36,8 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
     const from = firstDate();
     const weekTopics = Object.fromEntries(Object.entries(plan.weekTopics ?? {}).filter(([week]) => week >= weekStart(from) && week <= LAST_PLAN_DAY));
     setEditor({ from, version, text: JSON.stringify({
-      tasks: sortTasks(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY)),
+      tasks: sortTasks(plan.tasks.filter(task => task.date >= from && task.date <= LAST_PLAN_DAY))
+        .map(task => ({ ...task, slot: codeById.get(task.slot) ?? task.slot })),
       weekTopics,
     }, null, 2) });
     setReview(undefined);
@@ -62,8 +66,8 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
         ...plan,
         tasks: [...outsideTasks, ...parsed.tasks.map((task: unknown, index) => {
           if (!isRecord(task)) return task;
-          const slot = typeof task.slot === "string" ? task.slot.trim() : undefined;
-          if (!slot || !typeOrder.has(slot)) throw new Error(`Công việc thứ ${index + 1} có mã loại không hợp lệ. Hãy chọn mã trong danh sách loại công việc.`);
+          const slot = typeof task.slot === "string" ? idByCode.get(task.slot.trim()) : undefined;
+          if (!slot) throw new Error(`Công việc thứ ${index + 1} có mã loại không hợp lệ. Hãy chọn mã trong danh sách loại công việc.`);
           return {
             id: task.id ?? crypto.randomUUID(), date: task.date, title: task.title,
             slot, minutes: task.minutes, done: task.done ?? false,
@@ -144,8 +148,8 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
         </DialogDescription>
         {editor && <div className="kg-form">
           <p className="kg-budget">Công việc từ {editor.from} đến {LAST_PLAN_DAY}. Mã loại trong JSON<br />
-            {taskTypes.length ? taskTypes.map((type, index) => <span key={type.id}>
-              {index > 0 && ", "}<code>{type.id}</code> ({type.name})
+            {typeCodes.length ? typeCodes.map((type, index) => <span key={type.id}>
+              {index > 0 && ", "}<code>{type.code}</code>{type.code !== type.name && ` (${type.name})`}
             </span>) : "Chưa có loại công việc"}.
           </p>
           <p className="kg-budget"><code>weekTopics</code> đặt tên tuần theo ngày thứ Hai (<code>YYYY-MM-DD</code>). Bỏ trường này để giữ tên tuần hiện có.</p>

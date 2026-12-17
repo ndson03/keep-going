@@ -84,6 +84,19 @@ export function studySettings(plan?: Plan): StudySettings {
   };
 }
 
+export function studyTaskTypeCodes(types: readonly StudyTaskType[]) {
+  const usedCodes = new Set(types.map(type => type.id));
+  return types.map(type => {
+    if (!isStudySelectionId(type.id)) return { ...type, code: type.id };
+    const base = type.name.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "loai";
+    let code = base;
+    for (let suffix = 2; usedCodes.has(code); suffix += 1) code = `${base}-${suffix}`;
+    usedCodes.add(code);
+    return { ...type, code };
+  });
+}
+
 export function isStudySelectionId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
