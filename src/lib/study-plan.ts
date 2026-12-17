@@ -5,6 +5,8 @@ export const PLAN_DAY = "2026-12-14";
 export const ALLOW_PAST_EDITS = true;
 export const LAST_PLAN_DAY = "2027-12-31";
 export const STUDY_KEY = "keep-going.access.v1";
+export const STUDY_SELECTION_KEY = "keep-going.selection.v1";
+export const STUDY_PLAN_NAME_LIMIT = 64;
 export const STUDY_KEY_ERROR = "Mã lịch cần từ 3–64 ký tự ASCII viết liền, không dấu.";
 
 export function normalizeStudyKey(input: string) {
@@ -49,6 +51,17 @@ export type Plan = {
   template?: "fullstack" | "blank";
 };
 export type Snapshot = { data: Plan; version: number };
+export type StudyPlanSummary = { selectionId: string; name: string | null; updatedAt: string };
+
+export function isStudySelectionId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+}
+
+export function isStudyPlanSummary(value: unknown): value is StudyPlanSummary {
+  return isRecord(value) && isStudySelectionId(value.selectionId)
+    && (value.name === null || typeof value.name === "string")
+    && typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt));
+}
 
 export function checkInsByDate(plan: Plan): Record<string, CheckIn> {
   return plan.dailyLog ? { ...plan.logs, [plan.dailyLog.date]: plan.dailyLog.entry } : plan.logs;
