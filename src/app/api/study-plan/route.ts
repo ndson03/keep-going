@@ -5,6 +5,7 @@ import { prisma } from "@/src/lib/prisma";
 import { applyStudyChanges } from "@/src/lib/study-changes";
 import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isStudySelectionId, isStudyTaskTypeList, LAST_PLAN_DAY, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
+import { migrateReviews } from "@/src/lib/study-review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
     if (!result) return json({ error: "Không tìm thấy lịch đã chọn." }, 404);
     const { data, version, ...plan } = result;
     if (!isPlan(data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
-    return json({ version, data: updatePlanStart(data), plan });
+    return json({ version, data: migrateReviews(updatePlanStart(data)), plan });
   } catch {
     return json({ error: "Chưa đọc được lộ trình từ cơ sở dữ liệu. Hãy thử lại." }, 503);
   }
@@ -96,12 +97,13 @@ export async function PATCH(request: Request) {
 function replacementPlan(input: unknown, previous: Plan) {
   if (!isRecord(input)) return null;
   const data = { ...input };
+  if (data.reviews === undefined && previous.reviews) data.reviews = previous.reviews;
   if (data.settings === undefined && previous.settings !== undefined) {
     data.settings = previous.settings;
   } else if (isRecord(data.settings) && data.settings.taskTypes === undefined && previous.settings?.taskTypes) {
     data.settings = { ...data.settings, taskTypes: previous.settings.taskTypes };
   }
-  return isPlan(data) ? updatePlanStart(data) : null;
+  return isPlan(data) ? migrateReviews(updatePlanStart(data)) : null;
 }
 
 async function savePlan(request: Request, partial: boolean) {
@@ -128,7 +130,7 @@ async function savePlan(request: Request, partial: boolean) {
     });
     if (!current || current.version !== version) return conflict();
     if (!isPlan(current.data)) return json({ error: "Lộ trình đã lưu không hợp lệ." }, 500);
-    const previous = updatePlanStart(current.data);
+    const previous = migrateReviews(updatePlanStart(current.data));
     const submitted = partial ? body.changes : body.data;
     if (isRecord(submitted) && isRecord(submitted.settings) && isStudyTaskTypeList(submitted.settings.taskTypes)) {
       const typeIds = new Set(submitted.settings.taskTypes.map(type => type.id));

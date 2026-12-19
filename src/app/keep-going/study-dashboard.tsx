@@ -17,6 +17,8 @@ import {
 import { roadmap } from "@/src/lib/study-roadmap";
 import { StudyJournal, type JournalView } from "./study-journal";
 import { StudyJsonEditor } from "./study-json-editor";
+import { StudyHub } from "./study-hub";
+import { reviewFor } from "@/src/lib/study-review";
 import { StudySettingsDialog } from "./study-settings";
 
 const SHORT_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -643,6 +645,17 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     </div></main>;
   }
 
+  function setTaskDone(id: string, done: boolean) {
+    if (!snapshot || scheduleLocked) return;
+    void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) },
+      done ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.");
+  }
+
+  function updateReview(day: string, review: ReturnType<typeof reviewFor>, message: string) {
+    if (!snapshot) return;
+    void save({ ...snapshot.data, reviews: { ...snapshot.data.reviews, [day]: review } }, message);
+  }
+
   const schedule = snapshot && (
     <div className="kg-stack kg-schedule-column" key="schedule">
       <section className="kg-panel kg-schedule">
@@ -682,6 +695,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             setDraft({ id: "", date, title: "", slot: type.id, minutes: remaining >= 5 ? Math.min(30, remaining) : 15 });
           }}><Plus size={16} /> Thêm việc</button>}
         </div>
+        {snapshot.data.reviews?.[date]?.completed ? <span className="kg-review-skip">Đã hoàn tất chu kỳ ôn tập</span> : <label className="kg-review-skip">
+          <input type="checkbox" disabled={scheduleLocked} checked={!!snapshot.data.reviews?.[date]?.skipped}
+            onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked },
+              e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
+          Không cần ôn lại ngày {dateFull(date)}
+        </label>}
         {canSchedule && <div className="kg-time">
           <span data-over={workMinutes > dailyTargets.work}>{SLOTS.work} <strong>{timeLabel(workMinutes)} / {timeLabel(dailyTargets.work)}</strong></span>
           <span data-over={homeMinutes > dailyTargets.home}>{SLOTS.home} <strong>{timeLabel(homeMinutes)} / {timeLabel(dailyTargets.home)}</strong></span>
@@ -692,8 +711,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <div key={task.id} className="kg-task-card">
               <div className={task.done ? "kg-task done" : "kg-task"}>
                 <label><input type="checkbox" checked={task.done} disabled={scheduleLocked || !canSchedule}
-                  onChange={(event) => void save({ ...snapshot.data, tasks: tasks.map((item) =>
-                    item.id === task.id ? { ...item, done: event.target.checked } : item) }, event.target.checked ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.")} />
+                  onChange={event => setTaskDone(task.id, event.target.checked)} />
                   <span><strong>{task.title}</strong><small>{typeLabel(task.slot)} · {task.minutes} phút</small></span></label>
                 {(canSchedule || (!task.done && canReschedule)) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={scheduleLocked}
                   onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
@@ -750,6 +768,13 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         </section>
 
 
+        {snapshot && !journalExpanded && <StudyHub key={selectionId} plan={snapshot.data} today={today}
+          version={snapshot.version} selectionId={selectionId} save={save}
+          disabled={scheduleLocked} openDay={day => {
+            chooseDate(day);
+            requestAnimationFrame(() => document.querySelector(".kg-schedule")?.scrollIntoView({ block: "start" }));
+          }}
+          setTaskDone={setTaskDone} update={updateReview} />}
         {snapshot && <div className="kg-grid" data-journal-expanded={journalExpanded}>
           {journalExpanded ? [journal, schedule] : [schedule, journal]}
         </div>}

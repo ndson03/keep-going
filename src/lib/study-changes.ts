@@ -49,6 +49,7 @@ export function createStudyChanges(before: Plan, after: Plan) {
   const settings = studySettings(after);
   return {
     tasks,
+    reviews: before.reviews === after.reviews ? undefined : after.reviews ?? {},
     taskOrder: after.tasks.some((task, index) => task.id !== defaultOrder[index])
       ? after.tasks.map(task => task.id) : undefined,
     logs: changedEntries(
@@ -96,7 +97,7 @@ function applyFields<T extends object>(previous: T, value: unknown, fields: read
 
 export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
   if (!isRecord(changes)
-    || Object.keys(changes).some(key => !["tasks", "taskOrder", "logs", "weekTopics", "settings"].includes(key))) return null;
+    || Object.keys(changes).some(key => !["tasks", "taskOrder", "logs", "weekTopics", "settings", "reviews"].includes(key))) return null;
 
   const tasks = new Map<string, Partial<Task>>(plan.tasks.map(task => [task.id, task]));
   const logs = new Map<string, Partial<CheckIn>>(Object.entries(checkInsByDate(plan)));
@@ -114,6 +115,7 @@ export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
   }
   const next = {
     ...plan,
+    ...(changes.reviews === undefined ? {} : { reviews: changes.reviews }),
     tasks: orderedTasks,
     logs: Object.fromEntries(logs),
     dailyLog: null,

@@ -34,6 +34,15 @@ function journalText(entry: CheckIn) {
     .map(([field, label]) => `**${label}:**\n\n${entry[field].trim() || emptyLine}`)
     .join("\n\n");
 }
+
+function cleanLegacyJournal(body: string) {
+  const labels = fields.map(([, label]) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return body
+    .replace(new RegExp(`(?:^|\\n)\\s*(?:\\*\\*)?(?:${labels}):(?:\\*\\*)?\\s*(?:\\n|$)`, "g"), "\n")
+    .replace(/(?:^|\n)\s*&nbsp;\s*(?=\n|$)/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 const editorExtensions = [
   StarterKit.configure({ link: { openOnClick: false }, paragraph: false, codeBlock: false }),
   JournalParagraph,
@@ -128,7 +137,7 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
           onDelete={value ? () => onDelete(day) : undefined}
           onSave={async entry => {
             const saved = await onSave(day, entry);
-            if (saved) finishEditing("expanded");
+            if (saved) finishEditing(viewBeforeEdit.current);
             return saved;
           }} />
           : day > today ? <p>Chưa đến ngày check-in.</p>
@@ -139,7 +148,7 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
   );
 }
 
-function JournalEntry({ entry }: { entry: CheckIn }) {
+export function JournalEntry({ entry }: { entry: CheckIn }) {
   return <div className="kg-markdown kg-journal-entry">
     <JournalImages.Provider value={entry.images}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[keepTableLineBreaks, highlightJournalCode]} skipHtml components={{
@@ -202,7 +211,7 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
 
   const editor = useEditor({
     extensions: editorExtensions,
-    content: journalText(draft),
+    content: draft.body ?? fields.map(([field]) => draft[field].trim()).filter(Boolean).join("\n\n"),
     contentType: "markdown",
     immediatelyRender: false,
     editable: !disabled,
@@ -256,7 +265,7 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
     if (!canSave || addingImages.current) return;
     setShowError(false);
     const entry = { ...draft };
-    if (entry.body !== undefined) entry.body = entry.body.trim();
+    if (entry.body !== undefined) entry.body = cleanLegacyJournal(entry.body);
     if (entry.images && editor) {
       const referenced = new Set<string>();
       editor.state.doc.descendants(node => {

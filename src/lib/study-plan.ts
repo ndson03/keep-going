@@ -55,7 +55,10 @@ export type Task = {
   slot: Slot;
   minutes: number;
   done: boolean;
+  review?: DayReview; // Legacy task data, migrated on read.
 };
+export const REVIEW_GAPS = [1, 2, 4, 7, 16, 30, 60, 90] as const;
+export type DayReview = { due: string; level: number; rating?: number; last?: string; skipped?: boolean; completed?: boolean };
 export type CheckIn = {
   energy: "low" | "steady" | "high";
   learned: string;
@@ -66,6 +69,7 @@ export type CheckIn = {
   checkedInAt?: string;
 };
 export type Plan = {
+  reviews?: Record<string, DayReview>;
   tasks: Task[];
   logs: Record<string, CheckIn>;
   dailyLog?: { date: string; entry: CheckIn } | null;
@@ -186,9 +190,21 @@ function hasTaskFields(value: Record<string, unknown>, typeIds: ReadonlySet<stri
     && value.minutes >= 5 && value.minutes <= 240;
 }
 
+function isReview(review: unknown): review is DayReview {
+  return isRecord(review) && isDate(review.due)
+    && typeof review.level === "number" && Number.isInteger(review.level) && review.level >= 0 && review.level < REVIEW_GAPS.length
+    && (review.completed === undefined || typeof review.completed === "boolean")
+    && (!review.completed || (!review.skipped && review.level === REVIEW_GAPS.length - 1 && review.rating === 3 && isDate(review.last)))
+    && (review.last === undefined || isDate(review.last))
+    && (review.skipped === undefined || typeof review.skipped === "boolean")
+    && (review.rating === undefined || [0, 1, 2, 3].some(n => n === review.rating));
+}
+
 export function isPlan(value: unknown): value is Plan {
   if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
     || !isRecord(value.logs) || Object.keys(value.logs).length > 730
+    || (value.reviews !== undefined && (!isRecord(value.reviews)
+      || !Object.entries(value.reviews).every(([day, review]) => isDate(day) && isReview(review))))
     || (value.template !== undefined && value.template !== "fullstack" && value.template !== "blank")
     || (value.settings !== undefined && (!isRecord(value.settings) || !isStudyTimeTargets(value.settings.dailyTargets)))
     || (value.startDate !== undefined && !isDate(value.startDate))
@@ -205,6 +221,7 @@ export function isPlan(value: unknown): value is Plan {
   for (const task of value.tasks) {
     if (!isRecord(task) || !boundedText(task.id, 80) || !task.id || ids.has(task.id)
       || typeof task.done !== "boolean" || !hasTaskFields(task, typeIds)) return false;
+    if (task.review !== undefined && (!task.done || !isReview(task.review))) return false;
     ids.add(task.id);
   }
   return Object.entries(value.logs).every(([date, log]) => isDate(date) && isCheckIn(log));
