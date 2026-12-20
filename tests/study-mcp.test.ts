@@ -2,11 +2,13 @@
 import { test } from "node:test";
 import { handleStudyMcp } from "../src/lib/study-mcp";
 import { initialPlan } from "../src/lib/study-roadmap";
+import { applyStudyChanges } from "../src/lib/study-changes";
 import { todayInVietnam } from "../src/lib/study-plan";
 
 test("Keep Going stateless MCP tools", async () => {
   const selectionId = "11223344-1234-4123-8123-123456789abc";
-  const data = initialPlan();
+  let data = initialPlan();
+  let version = 1;
   const today = todayInVietnam();
   data.tasks = [{ id: "example", title: "Java", date: today, slot: "home", done: true, minutes: 30 }];
   data.dailyLog = { date: today, entry: { energy: "steady", learned: "OOP", next: "", blocker: "", body: "text![img](secret)" } };
@@ -17,7 +19,13 @@ test("Keep Going stateless MCP tools", async () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }), {
       list: async () => [summary],
-      find: async id => id === selectionId ? { data, version: 1, name: summary.name } : null,
+      find: async id => id === selectionId ? { data, version, name: summary.name } : null,
+      patch: async (id, expected, changes) => {
+        const next = applyStudyChanges(data, changes);
+        if (!next || id !== selectionId || expected !== version) return { error: "invalid patch" };
+        data = next;
+        return { version: ++version };
+      },
     });
     assert.equal(response.status, 200);
     return (await response.json()).result;
@@ -25,8 +33,8 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {},
     clientInfo: { name: "test", version: "1" } })).serverInfo.name, "keep-going");
   const tools = (await rpc("tools/list")).tools;
-  assert.equal(tools.length, 4);
-  for (const tool of tools) assert.equal(tool.annotations.readOnlyHint, true);
+  assert.equal(tools.length, 10);
+  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 4);
   async function call(name: string, args: object = { selectionId }) {
     const result = await rpc("tools/call", { name, arguments: args });
     assert.ok(!result.isError, result.content[0].text);
@@ -38,4 +46,27 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal((await call("get_checkins")).checkins[0].body, "text");
   assert.deepEqual((await call("get_checkins", { selectionId, from: "2001-01-01" })).checkins, []);
   assert.ok((await rpc("tools/call", { name: "get_checkins", arguments: { selectionId, from: "2026-02-30" } })).isError);
+  const target = () => ({ selectionId, version, confirmed: true });
+  const reject = async (name: string, args: object) => {
+    const before = version;
+    assert.ok((await rpc("tools/call", { name, arguments: { ...target(), ...args } })).isError);
+    assert.equal(version, before);
+  };
+  await reject("delete_task", { taskId: "example", confirmed: false });
+  await reject("delete_task", { taskId: "missing" });
+  await reject("save_checkin", { date: today, body: "replace", replace: true });
+  const added = await call("add_task", { ...target(), date: today, slot: "home", title: "Test", minutes: 15 });
+  assert.equal(added.version, 2);
+  const taskId = added.taskId;
+  await reject("delete_task", { taskId, version: 1 });
+  await call("update_task", { ...target(), taskId, minutes: 50 });
+  await call("update_task_status", { ...target(), taskId, done: true });
+  assert.equal(data.tasks[1].minutes, 50);
+  assert.equal(data.tasks[1].done, true);
+  await call("delete_task", { ...target(), taskId });
+  assert.equal(data.tasks.length, 1);
+  await call("update_week_topic", { ...target(), date: "2026-12-16", topic: "Java" });
+  assert.equal(data.weekTopics?.["2026-12-14"], "Java");
+  await call("save_checkin", { ...target(), date: today, body: "Done" });
+  assert.equal(data.logs[today].body, "text![img](secret)\n\nDone");
 });

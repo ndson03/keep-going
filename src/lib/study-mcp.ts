@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { randomUUID } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { withoutImages } from "./study-coach";
@@ -7,6 +8,7 @@ import { addDays, checkInsByDate, isDate, isPlan, isStudySelectionId, START,
 import { roadmap, updatePlanStart } from "./study-roadmap";
 
 type Store = {
+  patch(id: string, version: number, changes: object): Promise<{ version: number } | { error: string }>;
   list(): Promise<{ selectionId: string; name: string | null; updatedAt: Date }[]>;
   find(id: string): Promise<{ name: string | null; version: number; data: unknown } | null>;
 };
@@ -66,8 +68,8 @@ export async function handleStudyMcp(request: Request, store: Store) {
   }, ({ selectionId, offset = 0 }) => read(selectionId, plan => ({
     weeks: overview(plan), taskTypes: studySettings(plan).taskTypes,
     tasks: [...plan.tasks].sort((a, b) => a.date.localeCompare(b.date))
-      .slice(offset, offset + 100).map(({ date, title, slot, minutes, done }) =>
-        ({ date, title, slot, minutes, done })),
+      .slice(offset, offset + 100).map(({ id, date, title, slot, minutes, done }) =>
+        ({ id, date, title, slot, minutes, done })),
     nextOffset: offset + 100 < plan.tasks.length ? offset + 100 : null,
   })));
 
@@ -75,8 +77,8 @@ export async function handleStudyMcp(request: Request, store: Store) {
     description: "Nhiệm vụ và mô tả hôm nay theo giờ Việt Nam.", inputSchema: { selectionId }, annotations,
   }, ({ selectionId }) => read(selectionId, plan => ({
     taskTypes: studySettings(plan).taskTypes,
-    tasks: plan.tasks.filter(t => t.date === today).map(({ title, description, slot, minutes, done }) =>
-      ({ title, description: withoutImages(description ?? ""), slot, minutes, done })),
+    tasks: plan.tasks.filter(t => t.date === today).map(({ id, title, description, slot, minutes, done }) =>
+      ({ id, title, description: withoutImages(description ?? ""), slot, minutes, done })),
   })));
 
   server.registerTool("get_checkins", {
@@ -95,6 +97,7 @@ export async function handleStudyMcp(request: Request, store: Store) {
     }));
   });
 
+  registerWrites(server, store);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });
@@ -106,4 +109,94 @@ export async function handleStudyMcp(request: Request, store: Store) {
   } finally {
     await server.close();
   }
+}
+
+const target = {
+  selectionId, version: z.number().int().positive().describe("Phiên bản mới nhất của lịch"),
+  confirmed: z.boolean().describe("Chỉ đặt true sau khi người dùng xác nhận thay đổi cụ thể"),
+};
+const taskId = z.string().min(1);
+const title = z.string().trim().min(1).max(320);
+const slot = z.string().min(1).describe("ID trong taskTypes");
+const minutes = z.number().int().min(5).max(240);
+const description = z.string().max(800).optional();
+const write = {
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false, idempotentHint: false },
+  _meta: { "openai/isConsequential": true },
+};
+type Target = { selectionId: string; version: number; confirmed: boolean };
+
+function registerWrites(server: McpServer, store: Store) {
+  async function save({ selectionId, version, confirmed }: Target,
+    build: (plan: Plan) => object | string, taskId?: string) {
+    if (!confirmed) return result("Hãy trình bày thay đổi và chờ người dùng xác nhận trước khi lưu.", true);
+    try {
+      const row = await store.find(selectionId);
+      if (!row || !isPlan(row.data)) return result("Không tìm thấy lịch hợp lệ.", true);
+      if (row.version !== version) return result("Lịch đã thay đổi. Đọc lại và xác nhận lại trước khi lưu.", true);
+      const changes = build(updatePlanStart(row.data));
+      if (typeof changes === "string") return result(changes, true);
+      const saved = await store.patch(selectionId, version, changes);
+      if ("error" in saved) return result(saved.error, true);
+      return result({ selectionId, taskId, version: saved.version });
+    } catch {
+      return result("Chưa xác minh được kết quả. Đọc lại lịch trước khi thử lại.", true);
+    }
+  }
+
+  function editTask(args: Target & { taskId: string }, fields: object | null) {
+    const id = args.taskId;
+    return save(args, plan => {
+      if (!plan.tasks.some(task => task.id === id)) return "Không tìm thấy nhiệm vụ.";
+      if (fields && !Object.keys(fields).length) return "Cần ít nhất một trường thay đổi.";
+      return { tasks: { [id]: fields } };
+    }, id);
+  }
+
+  server.registerTool("add_task", {
+    ...write, description: "Thêm nhiệm vụ sau khi xác nhận.",
+    inputSchema: { ...target, date, title, description, slot, minutes },
+  }, args => {
+    const id = randomUUID();
+    const { date, title, description, slot, minutes } = args;
+    return save(args, () => ({ tasks: { [id]: { date, title, description, slot, minutes, done: false } } }), id);
+  });
+  server.registerTool("update_task_status", {
+    ...write, description: "Đánh dấu hoàn thành hoặc chưa hoàn thành.",
+    inputSchema: { ...target, taskId, done: z.boolean() },
+  }, args => editTask(args, { done: args.done }));
+  server.registerTool("update_task", {
+    ...write, description: "Chỉ gửi những trường cần sửa của nhiệm vụ.",
+    inputSchema: { ...target, taskId, date: date.optional(), title: title.optional(),
+      description, slot: slot.optional(), minutes: minutes.optional() },
+  }, ({ selectionId, version, confirmed, taskId, ...fields }) =>
+    editTask({ selectionId, version, confirmed, taskId }, fields));
+  server.registerTool("delete_task", {
+    ...write, description: "Xóa nhiệm vụ sau khi người dùng xác nhận đúng tên và ngày.",
+    inputSchema: { ...target, taskId },
+  }, args => editTask(args, null));
+  server.registerTool("update_week_topic", {
+    ...write, description: "Đổi chủ đề tuần chứa ngày date.",
+    inputSchema: { ...target, date, topic: z.string().trim().min(1).max(160) },
+  }, args => save(args, () => ({ weekTopics: { [weekStart(args.date)]: args.topic } })));
+  server.registerTool("save_checkin", {
+    ...write, description: "Tạo hoặc nối thêm Markdown vào nhật ký. Chỉ dùng replace=true nếu người dùng yêu cầu thay toàn bộ nội dung.",
+    inputSchema: { ...target, date, energy: z.enum(["low", "steady", "high"]).optional(),
+      replace: z.boolean().optional(), body: z.string().trim().min(1).max(100000) },
+  }, ({ selectionId, version, confirmed, date, body, energy, replace }) =>
+    save({ selectionId, version, confirmed }, plan => {
+      const old = checkInsByDate(plan)[date];
+      if (replace && old && (Object.keys(old.images ?? {}).length || withoutImages(old.body ?? "") !== (old.body ?? ""))) {
+        return "Nhật ký có ảnh. Hãy nối thêm nội dung hoặc sửa trực tiếp trên web để giữ ảnh.";
+      }
+      const previous = old && !replace ? old.body ?? [
+        old.learned && "**Điều đã học**\n\n" + old.learned,
+        old.blocker && "**Đang vướng**\n\n" + old.blocker,
+        old.next && "**Bước tiếp theo**\n\n" + old.next,
+      ].filter(Boolean).join("\n\n") : "";
+      return { logs: { [date]: {
+        ...(!old || replace ? { learned: "", blocker: "", next: "" } : {}),
+        energy: energy ?? old?.energy ?? "steady", body: previous ? previous + "\n\n" + body : body,
+      } } };
+    }));
 }
