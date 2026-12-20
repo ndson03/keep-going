@@ -567,7 +567,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   </Dialog>;
   const memoryControl = <StudyMemory key={"memory-" + selectionId} memory={snapshot.data.memory}
     name={activePlan ? planLabel(activePlan) : "hiện tại"} disabled={loading || saving} conflict={conflict} onReload={load}
-    onSave={text => save({ ...snapshot.data, memory: makeMemory(snapshot.data.memory, text, "web") }, "Đã lưu Memory.")} />;
+    onSave={text => save({ ...snapshot.data, memory: makeMemory(text, "web") }, "Đã lưu Memory.")} />;
   const settingsControl = <StudySettingsDialog key={selectionId} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
