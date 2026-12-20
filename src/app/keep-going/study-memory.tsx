@@ -27,7 +27,6 @@ export function StudyMemory({ memory, name, disabled, conflict, onReload, onSave
         event.preventDefault();
         if (!stale && dirty && !disabled && await onSave(draft.text)) setDraft(undefined);
       }}>
-        <p className="kg-notice">Ai biết địa chỉ MCP cũng có thể đọc và sửa Memory. Tránh lưu thông tin nhạy cảm.</p>
         <label className="kg-memory-field">
           <span>Ghi nhớ cho gia sư <small>{draft.text.length}/{memoryLimit}</small></span>
           <textarea rows={11} maxLength={memoryLimit} placeholder="Ví dụ: Mình đã biết JavaScript và đang học Java. Hãy giải thích bằng tiếng Việt, dùng ví dụ thực tế và hỏi từng câu."
