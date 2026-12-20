@@ -40,7 +40,7 @@ export function validGap(value: unknown): value is KnowledgeGap {
     && !("kind" in value);
 }
 
-function withoutImages(text: string) {
+export function withoutImages(text: string) {
   return text
     .replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
     .replace(/<img\b[^>]*>/gi, "")
