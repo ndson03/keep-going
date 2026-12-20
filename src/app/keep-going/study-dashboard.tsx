@@ -769,7 +769,6 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
 
 
         {snapshot && !journalExpanded && <StudyHub key={selectionId} plan={snapshot.data} today={today}
-          version={snapshot.version} selectionId={selectionId} save={save}
           disabled={scheduleLocked} openDay={day => {
             chooseDate(day);
             requestAnimationFrame(() => document.querySelector(".kg-schedule")?.scrollIntoView({ block: "start" }));

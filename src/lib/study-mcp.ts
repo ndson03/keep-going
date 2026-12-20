@@ -2,10 +2,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { randomUUID } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { withoutImages } from "./study-coach";
 import { addDays, checkInsByDate, isDate, isPlan, isStudySelectionId, START,
   studySettings, todayInVietnam, weekStart, type Plan } from "./study-plan";
 import { roadmap, updatePlanStart } from "./study-roadmap";
+
+function withoutImages(text: string) {
+  return text
+    .replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
+    .replace(/<img\b[^>]*>/gi, "")
+    .replace(/data:image\/[\w.+-]+;base64,[a-z0-9+/]+=*/gi, "")
+    .replace(/#check-in-image-[\da-f-]{36}(?:\?[\w=&]+)?/gi, "");
+}
 
 type Store = {
   patch(id: string, version: number, changes: object): Promise<{ version: number } | { error: string }>;

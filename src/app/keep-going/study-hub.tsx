@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, Repeat2, Sparkles, X } from "lucide-react";
-import { useStudyCoach } from "./study-coach";
+import { CalendarDays, Repeat2, X } from "lucide-react";
 import { JournalEntry } from "./study-journal";
 import { checkInsByDate, type DayReview, type Plan } from "@/src/lib/study-plan";
 import { ratings, nextReview, reviewFor, studyDays } from "@/src/lib/study-review";
@@ -8,9 +7,6 @@ import { ratings, nextReview, reviewFor, studyDays } from "@/src/lib/study-revie
 const short = (day: string) => day.split("-").reverse().join("/");
 
 type Props = {
-  version: number;
-  selectionId: string;
-  save: (plan: Plan, message: string) => Promise<boolean>;
   plan: Plan;
   today: string;
   disabled: boolean;
@@ -21,8 +17,7 @@ type Props = {
 
 export function StudyHub(props: Props) {
   const { plan, today, disabled, openDay, setTaskDone, update } = props;
-  const [view, setView] = useState<"today" | "review" | "coach" | null>(null);
-  const coach = useStudyCoach(props, () => setView(null));
+  const [view, setView] = useState<"today" | "review" | null>(null);
   const [selected, setSelected] = useState("");
   const daily = plan.tasks.filter(t => t.date === today);
   const days = studyDays(plan);
@@ -67,17 +62,12 @@ export function StudyHub(props: Props) {
           aria-expanded={view === "review"} onClick={() => setView(view === "review" ? null : "review")}>
           <Repeat2 size={16}/>Ôn tập{due.length > 0 && <b>{due.length}</b>}
         </button>
-        <button className={view === "coach" ? "kg-primary" : "kg-secondary"}
-          aria-expanded={view === "coach"} onClick={() => setView(view === "coach" ? null : "coach")}>
-          <Sparkles size={16}/>AI Coach{coach.count > 0 && <b>{coach.count}</b>}
-        </button>
       </div>
     </div>
-    {view && view !== "coach" && <div className="kg-hub-line">
+    {view && <div className="kg-hub-line">
       <h3>{view === "today" ? "Kế hoạch ngày " + short(today) : "Ôn theo ngày"}</h3>
       <button className="kg-quiet" onClick={() => setView(null)}><X size={16}/>Đóng</button>
     </div>}
-    {view === "coach" && coach.content}
     {view === "today" && <div className="kg-today-list">
       <section>
         <h4>Việc hôm nay · {daily.length - remaining.length}/{daily.length} đã xong</h4>

@@ -722,27 +722,3 @@ html:has(.kg) {
 @media (max-width: 420px) {
   .kg-hub-actions svg { display: none; }
 }
-
-.kg-coach { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--kg-line); }
-.kg-coach article { display: grid; gap: 10px; padding: 16px; border-radius: 14px; border: 1px solid var(--kg-line); }
-.kg-coach-meta, .kg-coach-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
-.kg-coach-actions { width: 100%; }
-.kg-coach-close { margin-left: auto; }
-.kg-coach-meta { color: var(--kg-muted); font-size: 13px; }
-.kg-coach-meta span { display: inline-flex; align-items: center; gap: 5px; }
-.kg-coach-meta strong { font-size: 12px; color: var(--kg-pine); background: var(--kg-soft); padding: 4px 10px; border-radius: 14px; }
-.kg-coach [data-action=move] strong { color: #305887; background: #eaf2fc; }
-.kg-coach [data-action=replace] strong { color: var(--kg-focus); background: var(--kg-gold-soft); }
-.kg-coach article > .kg-hub-line { border-top: 1px solid var(--kg-soft); padding-top: 10px; }
-.kg-coach article .kg-coach-actions { margin-left: auto; }
-.kg-coach h4 { font-size: 16px; font-weight: 700; }
-.kg-coach p { color: var(--kg-muted); white-space: pre-wrap; }
-.kg-coach > .kg-quiet { justify-self: start; }
-.kg-coach [role=alert] { color: var(--kg-cranberry); }
-.kg-coach-delay { display: flex; align-items: flex-start; gap: 10px; padding: 12px; background: var(--kg-soft); border-radius: 10px; cursor: pointer; }
-.kg-coach-delay input { margin-top: 3px; accent-color: var(--kg-pine); flex: none; width: 16px; height: 16px; }
-.kg-coach-delay small { display: block; margin-top: 4px; }
-.kg-coach .kg-coach-warning { color: var(--kg-focus); font-size: 13px; }
-.kg-coach-prompt { display: grid; gap: 6px; }
-.kg-coach-prompt > span { font-size: 13px; font-weight: 650; color: var(--kg-muted); }
-.kg-coach-prompt textarea { width: 100%; resize: vertical; border: 1px solid var(--kg-line); border-radius: 10px; padding: 10px 12px; background: var(--kg-card); color: var(--kg-ink); font: inherit; font-size: 14px; }
