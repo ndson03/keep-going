@@ -1,3 +1,4 @@
+import { isLearningMemory, type LearningMemory } from "./learning-memory";
 import { isCheckInImage, sameCheckInImages, type CheckInImages } from "./check-in-images";
 
 export const START = "2026-12-15";
@@ -69,6 +70,7 @@ export type CheckIn = {
   checkedInAt?: string;
 };
 export type Plan = {
+  memory?: LearningMemory;
   reviews?: Record<string, DayReview>;
   tasks: Task[];
   logs: Record<string, CheckIn>;
@@ -202,6 +204,7 @@ function isReview(review: unknown): review is DayReview {
 
 export function isPlan(value: unknown): value is Plan {
   if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
+    || (value.memory !== undefined && !isLearningMemory(value.memory))
     || !isRecord(value.logs) || Object.keys(value.logs).length > 730
     || (value.reviews !== undefined && (!isRecord(value.reviews)
       || !Object.entries(value.reviews).every(([day, review]) => isDate(day) && isReview(review))))

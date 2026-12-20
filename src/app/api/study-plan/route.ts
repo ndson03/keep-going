@@ -97,6 +97,7 @@ export async function PATCH(request: Request) {
 function replacementPlan(input: unknown, previous: Plan) {
   if (!isRecord(input)) return null;
   const data = { ...input };
+  if (data.memory === undefined && previous.memory) data.memory = previous.memory;
   if (data.reviews === undefined && previous.reviews) data.reviews = previous.reviews;
   if (data.settings === undefined && previous.settings !== undefined) {
     data.settings = previous.settings;

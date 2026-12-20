@@ -439,6 +439,16 @@ html:has(.kg) {
 .kg-edit-actions, .kg-confirm-actions, .kg-log-actions { border-top: 1px solid var(--kg-line); padding-top: 10px; }
 .kg-edit-actions, .kg-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
 .kg-edit-actions .kg-secondary { margin-right: auto; }
+.kg-edit-dialog.kg-memory { width: min(640px, 94vw); max-width: 94vw; gap: 8px; }
+.kg-memory form, .kg-memory-fields { display: grid; gap: 14px; min-width: 0; }
+.kg-memory-fields label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; min-width: 0; }
+.kg-memory-fields label span { display: flex; justify-content: space-between; }
+.kg-memory-fields small { color: var(--kg-muted); font-weight: 400; }
+.kg-memory textarea { width: 100%; min-width: 0; background: var(--kg-card); border: 1px solid var(--kg-line); border-radius: 9px; padding: 9px; resize: vertical; font-size: 16px; font-weight: 400; }
+@media (min-width: 620px) {
+  .kg-memory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kg-memory-fields label:first-child, .kg-memory-fields label:last-child { grid-column: 1 / -1; }
+}
 .kg-confirm-description { color: var(--kg-muted); overflow-wrap: anywhere; }
 :is(.kg-edit-dialog, .kg-confirm-dialog) [data-slot=dialog-close][data-state=open] {
   top: 10px; right: 10px; display: grid; place-items: center; width: 34px; height: 34px;

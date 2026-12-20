@@ -20,6 +20,8 @@ import { StudyJsonEditor } from "./study-json-editor";
 import { StudyHub } from "./study-hub";
 import { reviewFor } from "@/src/lib/study-review";
 import { StudySettingsDialog } from "./study-settings";
+import { StudyMemory } from "./study-memory";
+import { makeMemory } from "@/src/lib/learning-memory";
 
 const SHORT_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const dayDisplay = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", day: "2-digit", month: "2-digit" });
@@ -563,6 +565,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       {planAccess}
     </DialogContent>
   </Dialog>;
+  const memoryControl = <StudyMemory key={"memory-" + selectionId} memory={snapshot.data.memory}
+    name={activePlan ? planLabel(activePlan) : "hiện tại"} disabled={loading || saving} conflict={conflict} onReload={load}
+    onSave={text => save({ ...snapshot.data, memory: makeMemory(snapshot.data.memory, text, "web") }, "Đã lưu Memory.")} />;
   const settingsControl = <StudySettingsDialog key={selectionId} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
@@ -604,6 +609,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
               onSave={data => save(data, "Đã lưu lịch từ JSON.")} />
             {switchControl}
+            {memoryControl}
             {settingsControl}
           </div>}
         </div>
@@ -762,6 +768,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <div className="kg-hero-actions" inert={journalEditing}>
               <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
               {switchControl}
+              {memoryControl}
               {settingsControl}
             </div>
           </div>

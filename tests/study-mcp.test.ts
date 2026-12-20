@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import { handleStudyMcp } from "../src/lib/study-mcp";
 import { initialPlan } from "../src/lib/study-roadmap";
-import { applyStudyChanges } from "../src/lib/study-changes";
+import { applyStudyChanges, createStudyChanges } from "../src/lib/study-changes";
+import { makeMemory } from "../src/lib/learning-memory";
 import { addDays, todayInVietnam } from "../src/lib/study-plan";
 
 test("Keep Going stateless MCP tools", async () => {
@@ -33,8 +34,8 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {},
     clientInfo: { name: "test", version: "1" } })).serverInfo.name, "keep-going");
   const tools = (await rpc("tools/list")).tools;
-  assert.equal(tools.length, 12);
-  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 5);
+  assert.equal(tools.length, 15);
+  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 7);
   async function call(name: string, args: object = { selectionId }) {
     const result = await rpc("tools/call", { name, arguments: args });
     assert.ok(!result.isError, result.content[0].text);
@@ -82,6 +83,7 @@ test("Keep Going stateless MCP tools", async () => {
   const due = await call("get_due_reviews");
   assert.deepEqual(due.reviews.map((r: { date: string }) => r.date), [day(4), day(1)]);
   assert.equal(due.reviews[0].overdue, true);
+  assert.equal((await call("get_learning_context", {})).dueCount, 2);
   await reject("save_review_result", { date: day(2), rating: 2 });
   await reject("save_review_result", { date: day(1), rating: 4 });
   await reject("save_review_result", { date: day(1), rating: 2, confirmed: false });
@@ -94,4 +96,23 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(last.completed, true);
   assert.equal(last.nextDue, null);
   assert.equal((await call("get_due_reviews")).total, 0);
+  assert.equal((await call("get_learning_memory")).memory.goal, "");
+  const memory = makeMemory(undefined, { instructions: "Ask first", goal: "Java" }, "web");
+  data = applyStudyChanges(data, createStudyChanges(data, { ...data, memory }))!;
+  assert.equal(data.memory?.source, "web");
+  assert.equal(applyStudyChanges(data, { memory: { ...memory, notes: 123 } }), null);
+  await reject("update_learning_memory", { goal: "Other", confirmed: false });
+  await reject("update_learning_memory", { goal: "Other", version: 1 });
+  await reject("update_learning_memory", { notes: "x".repeat(2001) });
+  await call("update_learning_memory", { ...target(), goal: "Spring" });
+  const context = await call("get_learning_context", {});
+  assert.equal(context.memory.goal, "Spring");
+  assert.equal(context.memory.instructions, "Ask first");
+  assert.equal(context.memory.source, "mcp");
+  assert.equal(context.todayTasks[0].title, "Java");
+  assert.equal(context.checkins[0].text, "text\n\nDone");
+  assert.equal(context.week.tasks[0].id, "example");
+  assert.ok(context.week.start <= today && context.week.end >= today);
+  await call("update_learning_memory", { ...target(), goal: "" });
+  assert.equal((await call("get_learning_memory")).memory.goal, "");
 });
