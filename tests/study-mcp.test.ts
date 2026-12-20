@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { handleStudyMcp } from "../src/lib/study-mcp";
 import { initialPlan } from "../src/lib/study-roadmap";
 import { applyStudyChanges } from "../src/lib/study-changes";
-import { todayInVietnam } from "../src/lib/study-plan";
+import { addDays, todayInVietnam } from "../src/lib/study-plan";
 
 test("Keep Going stateless MCP tools", async () => {
   const selectionId = "11223344-1234-4123-8123-123456789abc";
@@ -33,8 +33,8 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {},
     clientInfo: { name: "test", version: "1" } })).serverInfo.name, "keep-going");
   const tools = (await rpc("tools/list")).tools;
-  assert.equal(tools.length, 10);
-  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 4);
+  assert.equal(tools.length, 12);
+  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 5);
   async function call(name: string, args: object = { selectionId }) {
     const result = await rpc("tools/call", { name, arguments: args });
     assert.ok(!result.isError, result.content[0].text);
@@ -69,4 +69,29 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(data.weekTopics?.["2026-12-14"], "Java");
   await call("save_checkin", { ...target(), date: today, body: "Done" });
   assert.equal(data.logs[today].body, "text![img](secret)\n\nDone");
+  const day = (n: number) => addDays(today, -n);
+  for (const n of [1, 2, 3, 4, 5]) {
+    data.logs[day(n)] = { energy: "steady", learned: "Java", blocker: "", next: "" };
+  }
+  data.reviews = {
+    [day(2)]: { level: 1, due: today, skipped: true },
+    [day(3)]: { level: 7, due: today, last: today, rating: 3, completed: true },
+    [day(4)]: { level: 7, due: day(1) },
+    [day(5)]: { level: 2, due: addDays(today, 1) },
+  };
+  const due = await call("get_due_reviews");
+  assert.deepEqual(due.reviews.map((r: { date: string }) => r.date), [day(4), day(1)]);
+  assert.equal(due.reviews[0].overdue, true);
+  await reject("save_review_result", { date: day(2), rating: 2 });
+  await reject("save_review_result", { date: day(1), rating: 4 });
+  await reject("save_review_result", { date: day(1), rating: 2, confirmed: false });
+  const saved = await call("save_review_result", { ...target(), date: day(1), rating: 2 });
+  assert.equal(saved.nextDue, addDays(today, 2));
+  assert.equal(data.reviews?.[day(1)].last, today);
+  assert.equal(data.reviews?.[day(2)].skipped, true);
+  await reject("save_review_result", { date: day(1), rating: 2 });
+  const last = await call("save_review_result", { ...target(), date: day(4), rating: 3 });
+  assert.equal(last.completed, true);
+  assert.equal(last.nextDue, null);
+  assert.equal((await call("get_due_reviews")).total, 0);
 });

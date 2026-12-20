@@ -5,6 +5,7 @@ import { z } from "zod";
 import { addDays, checkInsByDate, isDate, isPlan, isStudySelectionId, START,
   studySettings, todayInVietnam, weekStart, type Plan } from "./study-plan";
 import { roadmap, updatePlanStart } from "./study-roadmap";
+import { migrateReviews, nextReview, ratings, studyDays } from "./study-review";
 
 function withoutImages(text: string) {
   return text
@@ -56,7 +57,7 @@ export async function handleStudyMcp(request: Request, store: Store) {
       const row = await store.find(id);
       if (!row || !isPlan(row.data)) return result("Không tìm thấy lịch hợp lệ.", true);
       return result({ selectionId: id, name: row.name, version: row.version, today,
-        ...select(updatePlanStart(row.data)) });
+        ...select(migrateReviews(updatePlanStart(row.data))) });
     } catch {
       return result("Không thể đọc lịch học.", true);
     }
@@ -104,7 +105,21 @@ export async function handleStudyMcp(request: Request, store: Store) {
     }));
   });
 
-  registerWrites(server, store);
+  server.registerTool("get_due_reviews", {
+    description: "Các ngày học quá hạn hoặc đến hạn ôn hôm nay. Dùng get_checkins với from=date để đọc nhật ký ngày học.",
+    inputSchema: { selectionId, offset: z.number().int().nonnegative().optional() }, annotations,
+  }, ({ selectionId, offset = 0 }) => read(selectionId, plan => {
+    const days = dueReviews(plan, today);
+    const logs = checkInsByDate(plan);
+    return {
+      total: days.length, nextOffset: offset + 20 < days.length ? offset + 20 : null,
+      reviews: days.slice(offset, offset + 20).map(({ date, due, level, last, rating, tasks }) => ({
+        date, due, overdue: due < today, level, last, lastRating: rating === undefined ? undefined : ratings[rating],
+        hasCheckin: !!logs[date], tasks: tasks.map(({ id, title }) => ({ id, title })),
+      })),
+    };
+  }));
+  registerWrites(server, store, today);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });
@@ -133,23 +148,43 @@ const write = {
 };
 type Target = { selectionId: string; version: number; confirmed: boolean };
 
-function registerWrites(server: McpServer, store: Store) {
+function dueReviews(plan: Plan, today: string) {
+  return studyDays(plan).filter(day => !day.skipped && !day.completed && day.due <= today);
+}
+
+function registerWrites(server: McpServer, store: Store, today: string) {
   async function save({ selectionId, version, confirmed }: Target,
-    build: (plan: Plan) => object | string, taskId?: string) {
+    build: (plan: Plan) => object | string, taskId?: string, details?: () => object) {
     if (!confirmed) return result("Hãy trình bày thay đổi và chờ người dùng xác nhận trước khi lưu.", true);
     try {
       const row = await store.find(selectionId);
       if (!row || !isPlan(row.data)) return result("Không tìm thấy lịch hợp lệ.", true);
       if (row.version !== version) return result("Lịch đã thay đổi. Đọc lại và xác nhận lại trước khi lưu.", true);
-      const changes = build(updatePlanStart(row.data));
+      const changes = build(migrateReviews(updatePlanStart(row.data)));
       if (typeof changes === "string") return result(changes, true);
       const saved = await store.patch(selectionId, version, changes);
       if ("error" in saved) return result(saved.error, true);
-      return result({ selectionId, taskId, version: saved.version });
+      return result({ selectionId, taskId, version: saved.version, ...details?.() });
     } catch {
       return result("Chưa xác minh được kết quả. Đọc lại lịch trước khi thử lại.", true);
     }
   }
+
+  server.registerTool("save_review_result", {
+    ...write, description: "Lưu mức nhớ người dùng xác nhận cho cả ngày học date trong get_due_reviews. Tự tính lịch ôn tiếp theo.",
+    inputSchema: { ...target, date: date.describe("Ngày học gốc YYYY-MM-DD, không phải ngày đến hạn"),
+      rating: z.number().int().min(0).max(3).describe(ratings.map((label, i) => i + " = " + label).join(", ")) },
+  }, args => {
+    const { date, rating } = args;
+    let review: ReturnType<typeof nextReview>;
+    return save(args, plan => {
+      const day = dueReviews(plan, today).find(item => item.date === date);
+      if (!day) return "Ngày học này không có trong danh sách đến hạn. Hãy đọc lại get_due_reviews.";
+      review = nextReview(day.level, today, rating);
+      return { reviews: { ...plan.reviews, [date]: review } };
+    }, undefined, () => ({ date, rating: ratings[rating], level: review.level,
+      nextDue: review.completed ? null : review.due, completed: !!review.completed }));
+  });
 
   function editTask(args: Target & { taskId: string }, fields: object | null) {
     const id = args.taskId;
