@@ -5,15 +5,8 @@ export const START = "2026-12-15";
 export const PLAN_DAY = "2026-12-14";
 export const ALLOW_PAST_EDITS = true;
 export const LAST_PLAN_DAY = "2027-12-31";
-export const STUDY_KEY = "keep-going.access.v1";
-export const STUDY_SELECTION_KEY = "keep-going.selection.v1";
+export const STUDY_PLAN_ID_KEY = "keep-going.plan-id.v1";
 export const STUDY_PLAN_NAME_LIMIT = 64;
-export const STUDY_KEY_ERROR = "Mã lịch cần từ 3–64 ký tự ASCII viết liền, không dấu.";
-
-export function normalizeStudyKey(input: string) {
-  const trimmed = input.trim();
-  return /^[!-~]{3,64}$/.test(trimmed) ? trimmed.toLowerCase() : null;
-}
 export const WEEK_TOPIC_LIMIT = 160;
 export const TASK_DESCRIPTION_LIMIT = 800;
 export const STUDY_TASK_TYPE_NAME_LIMIT = 40;
@@ -81,7 +74,7 @@ export type Plan = {
   settings?: { dailyTargets: StudyTimeTargets; taskTypes?: StudyTaskType[] };
 };
 export type Snapshot = { data: Plan; version: number };
-export type StudyPlanSummary = { selectionId: string; name: string | null; updatedAt: string };
+export type StudyPlanSummary = { id: string; name: string | null; updatedAt: string };
 
 export function studySettings(plan?: Plan): StudySettings {
   return {
@@ -93,7 +86,7 @@ export function studySettings(plan?: Plan): StudySettings {
 export function studyTaskTypeCodes(types: readonly StudyTaskType[]) {
   const usedCodes = new Set(types.map(type => type.id));
   return types.map(type => {
-    if (!isStudySelectionId(type.id)) return { ...type, code: type.id };
+    if (!isUuid(type.id)) return { ...type, code: type.id };
     const base = type.name.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "loai";
     let code = base;
@@ -103,12 +96,12 @@ export function studyTaskTypeCodes(types: readonly StudyTaskType[]) {
   });
 }
 
-export function isStudySelectionId(value: unknown): value is string {
+export function isUuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export function isStudyPlanSummary(value: unknown): value is StudyPlanSummary {
-  return isRecord(value) && isStudySelectionId(value.selectionId)
+  return isRecord(value) && isUuid(value.id)
     && (value.name === null || typeof value.name === "string")
     && typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt));
 }

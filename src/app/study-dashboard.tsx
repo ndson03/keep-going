@@ -10,8 +10,8 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
 import {
-  addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isStudySelectionId, LAST_PLAN_DAY, normalizeStudyKey,
-  PLAN_DAY, SLOTS, START, STUDY_KEY, STUDY_PLAN_NAME_LIMIT, STUDY_SELECTION_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
+  addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isUuid, LAST_PLAN_DAY,
+  PLAN_DAY, SLOTS, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
   type Plan, type Snapshot, type StudyPlanSummary, type StudyTaskType, type StudyTimeGroup, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
@@ -34,7 +34,7 @@ const timeLabel = (minutes: number) => minutes < 60 ? `${minutes} phút`
   : `${Math.floor(minutes / 60)} giờ${minutes % 60 ? ` ${minutes % 60} phút` : ""}`;
 type Draft = Omit<Task, "done">;
 type Deletion = { type: "task"; id: string; title: string } | { type: "log"; day: string };
-type PlanRequest = { selectionId: string } | { legacyCode: string } | { name: string };
+type PlanRequest = { id: string } | { name: string };
 
 function TaskDescription({ task }: { task: Task }) {
   if (!task.description?.trim()) return null;
@@ -65,22 +65,20 @@ function nextFit(tasks: Task[], draft: Draft, from: string, target: number, type
 
 function rememberedPlan(): PlanRequest | null {
   try {
-    const selectionId = localStorage.getItem(STUDY_SELECTION_KEY);
-    if (isStudySelectionId(selectionId)) return { selectionId };
-    const legacyCode = normalizeStudyKey(localStorage.getItem(STUDY_KEY) ?? "");
-    return legacyCode ? { legacyCode } : null;
+    const id = localStorage.getItem(STUDY_PLAN_ID_KEY);
+    if (isUuid(id)) return { id };
+    return null;
   } catch { return null; }
 }
 
-function rememberPlan(selectionId: string) {
+function rememberPlan(id: string) {
   try {
-    localStorage.setItem(STUDY_SELECTION_KEY, selectionId);
-    localStorage.removeItem(STUDY_KEY);
+    localStorage.setItem(STUDY_PLAN_ID_KEY, id);
   } catch { /* The current page can still use the selection. */ }
 }
 
 function planLabel(plan: StudyPlanSummary) {
-  return plan.name ?? `Lịch ${plan.selectionId.slice(0, 8).toUpperCase()}`;
+  return plan.name ?? `Lịch ${plan.id.slice(0, 8).toUpperCase()}`;
 }
 
 function ChristmasDecoration() {
@@ -219,7 +217,7 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
 
 export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const [activePlan, setActivePlan] = useState<StudyPlanSummary>();
-  const selectionId = activePlan?.selectionId ?? "";
+  const id = activePlan?.id ?? "";
   const [plans, setPlans] = useState<StudyPlanSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -277,20 +275,19 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     if (busy.current) return;
     busy.current = true;
     setLoading(true);
-    setOpeningPlanId("selectionId" in request ? request.selectionId : "");
+    setOpeningPlanId("id" in request ? request.id : "");
     setNotice("");
     try {
       const response = await fetch("/api/study-plan", "name" in request
         ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: "blank", name: request.name }) }
-        : { cache: "no-store", headers: "selectionId" in request
-          ? { "x-study-selection": request.selectionId } : { "x-study-key": request.legacyCode } });
+        : { cache: "no-store", headers: { "x-study-plan-id": request.id } });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
       if (!isPlan(body.data) || !Number.isSafeInteger(body.version) || !isStudyPlanSummary(body.plan)) {
         throw new Error("Lộ trình lưu trên máy chủ không hợp lệ.");
       }
-      rememberPlan(body.plan.selectionId);
-      activeSelection.current = body.plan.selectionId;
+      rememberPlan(body.plan.id);
+      activeSelection.current = body.plan.id;
       setActivePlan(body.plan);
       setSnapshot({ data: body.data, version: body.version });
       setSwitching(false);
@@ -333,28 +330,28 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   }, [loadPlans, requestPlan]);
 
   function load() {
-    return requestPlan({ selectionId });
+    return requestPlan({ id });
   }
 
   const syncLatestPlan = useCallback(async () => {
-    if (!selectionId || busy.current || document.visibilityState !== "visible") return;
+    if (!id || busy.current || document.visibilityState !== "visible") return;
     try {
       const response = await fetch("/api/study-plan", {
         cache: "no-store",
-        headers: { "x-study-selection": selectionId },
+        headers: { "x-study-plan-id": id },
       });
       const body = await response.json();
       if (!response.ok || !isPlan(body.data) || !Number.isSafeInteger(body.version)) return;
-      if (activeSelection.current !== selectionId || busy.current) return;
+      if (activeSelection.current !== id || busy.current) return;
       setSnapshot(current => !current || body.version > current.version ? body : current);
       setConflict(false);
     } catch {
       // Keep the current plan visible if a background refresh cannot reach the server.
     }
-  }, [selectionId]);
+  }, [id]);
 
   useEffect(() => {
-    if (!selectionId) return;
+    if (!id) return;
     const onVisible = () => { void syncLatestPlan(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -362,7 +359,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [selectionId, syncLatestPlan]);
+  }, [id, syncLatestPlan]);
 
   async function openSwitcher(open: boolean) {
     if (busy.current) return;
@@ -384,7 +381,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     try {
       const response = await fetch("/api/study-plan", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", "x-study-selection": selectionId },
+        headers: { "Content-Type": "application/json", "x-study-plan-id": id },
         body: JSON.stringify({ changes: createStudyChanges(snapshot.data, data), version: snapshot.version }),
       });
       const body = await response.json();
@@ -505,15 +502,15 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     {listLoading ? <p className="kg-budget" role="status">Đang tải danh sách lịch…</p>
       : listError ? <div className="kg-notice" role="alert">{listError} <button type="button" className="kg-quiet" onClick={() => void loadPlans()}>Thử lại</button></div>
         : plans.length ? <ul className="kg-plan-list" aria-label="Danh sách lịch">
-          {plans.map(plan => <li key={plan.selectionId}>
-            <button type="button" className="kg-secondary" aria-current={plan.selectionId === selectionId || undefined}
-              aria-busy={plan.selectionId === openingPlanId}
-              disabled={loading} onClick={() => plan.selectionId === selectionId
-                ? openSwitcher(false) : void requestPlan({ selectionId: plan.selectionId })}>
+          {plans.map(plan => <li key={plan.id}>
+            <button type="button" className="kg-secondary" aria-current={plan.id === id || undefined}
+              aria-busy={plan.id === openingPlanId}
+              disabled={loading} onClick={() => plan.id === id
+                ? openSwitcher(false) : void requestPlan({ id: plan.id })}>
               <span className="kg-plan-name">{planLabel(plan)}</span>
               <span className="kg-plan-meta">
                 <time dateTime={plan.updatedAt}>{planUpdatedDate.format(new Date(plan.updatedAt))}</time>
-                {plan.selectionId === openingPlanId && <LoaderCircle size={14} className="motion-safe:animate-spin" aria-hidden="true" />}
+                {plan.id === openingPlanId && <LoaderCircle size={14} className="motion-safe:animate-spin" aria-hidden="true" />}
               </span>
             </button>
           </li>)}
@@ -565,10 +562,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       {planAccess}
     </DialogContent>
   </Dialog>;
-  const memoryControl = <StudyMemory key={"memory-" + selectionId} memory={snapshot.data.memory}
+  const memoryControl = <StudyMemory key={"memory-" + id} memory={snapshot.data.memory}
     name={activePlan ? planLabel(activePlan) : "hiện tại"} disabled={loading || saving} conflict={conflict} onReload={load}
     onSave={text => save({ ...snapshot.data, memory: makeMemory(text, "web") }, "Đã lưu Memory.")} />;
-  const settingsControl = <StudySettingsDialog key={selectionId} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
+  const settingsControl = <StudySettingsDialog key={id} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
   const streak = studyStreak(tasks, today);
@@ -748,7 +745,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     </div>
   );
   const journal = snapshot && (
-    <StudyJournal key={`${selectionId}-${date}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
+    <StudyJournal key={`${id}-${date}`} day={date} today={today} value={selectedCheckIn} disabled={locked} saving={saving} notice={notice}
       view={journalView} onViewChange={setJournalView}
       onDelete={(day) => requestDelete({ type: "log", day })}
       onSave={(day, log) => save({
@@ -775,7 +772,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         </section>
 
 
-        {snapshot && !journalExpanded && <StudyHub key={selectionId} plan={snapshot.data} today={today}
+        {snapshot && !journalExpanded && <StudyHub key={id} plan={snapshot.data} today={today}
           disabled={scheduleLocked} openDay={day => {
             chooseDate(day);
             requestAnimationFrame(() => document.querySelector(".kg-schedule")?.scrollIntoView({ block: "start" }));

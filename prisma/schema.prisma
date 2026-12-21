@@ -8,8 +8,7 @@ datasource db {
 }
 
 model StudyPlan {
-  id          String   @id
-  selectionId String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String?  @db.VarChar(64)
   version     Int      @default(1)
   data        Json

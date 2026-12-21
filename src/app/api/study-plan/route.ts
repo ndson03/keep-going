@@ -1,29 +1,19 @@
-import { createHash, randomUUID } from "node:crypto";
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { applyStudyChanges } from "@/src/lib/study-changes";
-import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isStudySelectionId, isStudyTaskTypeList, LAST_PLAN_DAY, normalizeStudyKey, sameCheckIn, sameCheckInContent, START, STUDY_KEY_ERROR, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
+import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isUuid, isStudyTaskTypeList, LAST_PLAN_DAY, sameCheckIn, sameCheckInContent, START, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
 import { migrateReviews } from "@/src/lib/study-review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const planSummary = { selectionId: true, name: true, updatedAt: true } as const;
-
-function legacyPlanId(request: Request) {
-  const token = normalizeStudyKey(request.headers.get("x-study-key") ?? "");
-  return token
-    ? createHash("sha256").update(token).digest("hex")
-    : null;
-}
+const planSummary = { id: true, name: true, updatedAt: true } as const;
 
 function selectedPlan(request: Request): Prisma.StudyPlanWhereUniqueInput | null {
-  const selectionId = request.headers.get("x-study-selection");
-  if (selectionId !== null) return isStudySelectionId(selectionId) ? { selectionId } : null;
-  const id = legacyPlanId(request);
-  return id ? { id } : null;
+  const id = request.headers.get("x-study-plan-id");
+  return isUuid(id) ? { id } : null;
 }
 
 function json(value: object, status = 200) {
@@ -32,9 +22,9 @@ function json(value: object, status = 200) {
 
 export async function GET(request: Request) {
   try {
-    if (!request.headers.has("x-study-selection") && !request.headers.has("x-study-key")) {
+    if (!request.headers.has("x-study-plan-id")) {
       const plans = await prisma.studyPlan.findMany({
-        select: planSummary, orderBy: [{ updatedAt: "desc" }, { selectionId: "asc" }],
+        select: planSummary, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       });
       return json({ plans });
     }
@@ -64,24 +54,19 @@ export async function POST(request: Request) {
     return json({ error: "Hãy chọn lịch mẫu hoặc lịch trống." }, 400);
   }
   const name = typeof body.name === "string" ? body.name.trim() : null;
-  if (body.name !== undefined && (!name || name.length > STUDY_PLAN_NAME_LIMIT)) {
+  if (!name || name.length > STUDY_PLAN_NAME_LIMIT) {
     return json({ error: `Tên lịch cần từ 1–${STUDY_PLAN_NAME_LIMIT} ký tự.` }, 400);
   }
-  const id = name ? randomUUID() : legacyPlanId(request);
-  if (!id) return json({ error: STUDY_KEY_ERROR }, 400);
 
   const data = body.template === "fullstack"
     ? { ...initialPlan(), template: body.template }
     : { tasks: [], logs: {}, startDate: START, template: body.template };
   try {
     const { version, ...plan } = await prisma.studyPlan.create({
-      data: { id, name, data }, select: { ...planSummary, version: true },
+      data: { name, data }, select: { ...planSummary, version: true },
     });
     return json({ version, data, plan }, 201);
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return json({ error: "Mã lịch đã được dùng. Chọn mã khác hoặc mở lịch hiện có." }, 409);
-    }
+  } catch {
     return json({ error: "Chưa tạo được lịch trong cơ sở dữ liệu. Hãy thử lại." }, 503);
   }
 }
