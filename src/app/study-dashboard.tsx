@@ -605,7 +605,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           {last && <p>{dateFull(upcomingDate)} – {dateFull(last)} · {weeks.length} tuần</p>}
           {planHeader}
           {snapshot && <div className="kg-hero-actions">
-            <Link className="kg-secondary" href="/keep-going"><CalendarDays size={16} /> Lịch theo ngày</Link>
+            <Link className="kg-secondary" href="/"><CalendarDays size={16} /> Lịch theo ngày</Link>
             <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
               onSave={data => save(data, "Đã lưu lịch từ JSON.")} />
             {switchControl}
@@ -637,7 +637,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           <div className="kg-overview-days">{days.map(day => {
             const entries = byDay.get(day) ?? [];
             return <section className="kg-overview-day" key={day}>
-              <Link href={`/keep-going?day=${day}`} aria-current={day === today ? "date" : undefined}>
+              <Link href={`/?day=${day}`} aria-current={day === today ? "date" : undefined}>
                 <span>{dateShort(day)}{day === today && " · Hôm nay"}</span><ArrowUpRight size={15} aria-hidden="true" />
               </Link>
               {entries.length ? <ul>{entries.map(task => <li className={task.done ? "done" : undefined} key={task.id}>
@@ -766,7 +766,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <p>How you do anything is how you do everything.</p>
             {planHeader}
             <div className="kg-hero-actions" inert={journalEditing}>
-              <Link className="kg-secondary" href="/keep-going/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
+              <Link className="kg-secondary" href="/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
               {switchControl}
               {memoryControl}
               {settingsControl}
