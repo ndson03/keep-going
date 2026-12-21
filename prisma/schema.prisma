@@ -1,0 +1,17 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model StudyPlan {
+  id          String   @id
+  selectionId String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String?  @db.VarChar(64)
+  version     Int      @default(1)
+  data        Json
+  updatedAt   DateTime @updatedAt
+}
