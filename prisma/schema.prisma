@@ -12,5 +12,6 @@ model StudyPlan {
   name        String?  @db.VarChar(64)
   version     Int      @default(1)
   data        Json
+  createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
