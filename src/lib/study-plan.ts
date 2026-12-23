@@ -10,7 +10,6 @@ export const STUDY_PLAN_NAME_LIMIT = 64;
 export const WEEK_TOPIC_LIMIT = 160;
 export const TASK_DESCRIPTION_LIMIT = 800;
 export const STUDY_TASK_TYPE_NAME_LIMIT = 40;
-export const MAX_DAILY_STUDY_MINUTES = 24 * 60;
 
 export const SLOTS = {
   work: "Công ty",
@@ -20,25 +19,20 @@ export const SLOTS = {
 } as const;
 
 export type Slot = string;
-export type StudyTimeGroup = "work" | "home";
-export type StudyTimeTargets = Record<"work" | "home", number>;
 export type StudyTaskType = {
   id: string;
   name: string;
-  timeGroup: StudyTimeGroup;
 };
-export type StudySettings = { dailyTargets: StudyTimeTargets; taskTypes: StudyTaskType[] };
+export type StudySettings = { taskTypes: StudyTaskType[] };
 const DEFAULT_STUDY_SETTINGS: StudySettings = {
-  dailyTargets: { work: 120, home: 120 },
-  taskTypes: Object.entries(SLOTS).map(([id, name]) => ({ id, name, timeGroup: id === "work" ? "work" : "home" })),
+  taskTypes: Object.entries(SLOTS).map(([id, name]) => ({ id, name })),
 };
 
 export function sameStudySettings(a: StudySettings, b: StudySettings) {
-  return a.dailyTargets.work === b.dailyTargets.work && a.dailyTargets.home === b.dailyTargets.home
-    && a.taskTypes.length === b.taskTypes.length && a.taskTypes.every((type, index) => {
-      const other = b.taskTypes[index];
-      return type.id === other.id && type.name === other.name && type.timeGroup === other.timeGroup;
-    });
+  return a.taskTypes.length === b.taskTypes.length && a.taskTypes.every((type, index) => {
+    const other = b.taskTypes[index];
+    return type.id === other.id && type.name === other.name;
+  });
 }
 
 export type Task = {
@@ -73,15 +67,14 @@ export type Plan = {
   startDate?: string;
   weekTopics?: Record<string, string>;
   template?: "fullstack" | "blank";
-  settings?: { dailyTargets: StudyTimeTargets; taskTypes?: StudyTaskType[] };
+  settings?: { taskTypes?: StudyTaskType[] };
 };
 export type Snapshot = { data: Plan; version: number };
 export type StudyPlanSummary = { id: string; name: string | null; updatedAt: string };
 
 export function studySettings(plan?: Plan): StudySettings {
   return {
-    dailyTargets: plan?.settings?.dailyTargets ?? DEFAULT_STUDY_SETTINGS.dailyTargets,
-    taskTypes: plan?.settings?.taskTypes ?? DEFAULT_STUDY_SETTINGS.taskTypes,
+    taskTypes: plan?.settings?.taskTypes?.map(({ id, name }) => ({ id, name })) ?? DEFAULT_STUDY_SETTINGS.taskTypes,
   };
 }
 
@@ -161,18 +154,9 @@ function boundedText(value: unknown, limit: number): value is string {
   return typeof value === "string" && value.length <= limit;
 }
 
-function isDailyTarget(value: unknown) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DAILY_STUDY_MINUTES;
-}
-
-export function isStudyTimeTargets(value: unknown): value is StudyTimeTargets {
-  return isRecord(value) && isDailyTarget(value.work) && isDailyTarget(value.home);
-}
-
 function isStudyTaskType(value: unknown): value is StudyTaskType {
   return isRecord(value) && boundedText(value.id, 80) && value.id.trim() !== ""
-    && boundedText(value.name, STUDY_TASK_TYPE_NAME_LIMIT) && value.name.trim() !== ""
-    && (value.timeGroup === "work" || value.timeGroup === "home");
+    && boundedText(value.name, STUDY_TASK_TYPE_NAME_LIMIT) && value.name.trim() !== "";
 }
 
 export function isStudyTaskTypeList(value: unknown): value is StudyTaskType[] {
@@ -205,7 +189,7 @@ export function isPlan(value: unknown): value is Plan {
     || (value.reviews !== undefined && (!isRecord(value.reviews)
       || !Object.entries(value.reviews).every(([day, review]) => isDate(day) && isReview(review))))
     || (value.template !== undefined && value.template !== "fullstack" && value.template !== "blank")
-    || (value.settings !== undefined && (!isRecord(value.settings) || !isStudyTimeTargets(value.settings.dailyTargets)))
+    || (value.settings !== undefined && !isRecord(value.settings))
     || (value.startDate !== undefined && !isDate(value.startDate))
     || (value.weekTopics !== undefined && (!isRecord(value.weekTopics)
       || !Object.entries(value.weekTopics).every(([date, topic]) => isDate(date)

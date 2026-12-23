@@ -11,8 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { createStudyChanges } from "@/src/lib/study-changes";
 import {
   addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isUuid, LAST_PLAN_DAY,
-  changeRest, remainingRest, PLAN_DAY, SLOTS, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
-  type Plan, type Snapshot, type StudyPlanSummary, type StudyTaskType, type StudyTimeGroup, type Task,
+  changeRest, remainingRest, PLAN_DAY, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
+  type Plan, type Snapshot, type StudyPlanSummary, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
 import { StudyJournal, type JournalView } from "./study-journal";
@@ -42,25 +42,6 @@ function TaskDescription({ task }: { task: Task }) {
     <summary aria-label={`Nội dung học cho ${task.title}`}>Nội dung học</summary>
     <p>{task.description}</p>
   </details>;
-}
-
-function targetGroup(slot: string, types: ReadonlyMap<string, StudyTaskType>): StudyTimeGroup {
-  return types.get(slot)?.timeGroup ?? "home";
-}
-
-function plannedMinutes(tasks: Task[], date: string, target: StudyTimeGroup, types: ReadonlyMap<string, StudyTaskType>, omitId = "") {
-  return tasks.reduce((sum, task) => task.date === date && task.id !== omitId
-    && targetGroup(task.slot, types) === target ? sum + task.minutes : sum, 0);
-}
-
-function nextFit(tasks: Task[], draft: Draft, from: string, target: number, types: ReadonlyMap<string, StudyTaskType>) {
-  if (draft.minutes < 5 || draft.minutes > target) return;
-  const group = targetGroup(draft.slot, types);
-  for (let i = 0; i < 14; i += 1) {
-    const day = addDays(from, i);
-    if (day > LAST_PLAN_DAY) return;
-    if (plannedMinutes(tasks, day, group, types, draft.id) + draft.minutes <= target) return day;
-  }
 }
 
 function rememberedPlan(): PlanRequest | null {
@@ -152,10 +133,6 @@ function StudyLoading({ overview }: { overview: boolean }) {
             <div className="kg-task-head">
               <div><h3><span className="kg-skeleton">Hôm nay</span></h3><span className="kg-skeleton">00 việc</span></div>
               <span className="kg-secondary kg-skeleton"><Plus size={16} /> Thêm việc</span>
-            </div>
-            <div className="kg-time">
-              <span className="kg-skeleton">Công ty <strong>00 phút / 2 giờ</strong></span>
-              <span className="kg-skeleton">Ở nhà <strong>00 phút / 2 giờ</strong></span>
             </div>
             <div className="kg-tasks">
               <div className="kg-task-card">
@@ -409,7 +386,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const checkIns = snapshot ? checkInsByDate(snapshot.data) : {};
   const selectedCheckIn = checkIns[date];
   const settings = studySettings(snapshot?.data);
-  const { dailyTargets, taskTypes } = settings;
+  const { taskTypes } = settings;
   const typeById = new Map(taskTypes.map(type => [type.id, type]));
   const typeOrder = new Map(taskTypes.map((type, index) => [type.id, index]));
   const typeLabel = (slot: string) => typeById.get(slot)?.name ?? slot;
@@ -434,17 +411,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const weekDone = thisWeek.filter((task) => task.done).length;
   const locked = loading || saving || conflict || !snapshot;
   const scheduleLocked = locked || journalEditing;
-  const workMinutes = plannedMinutes(dayTasks, date, "work", typeById);
-  const homeMinutes = plannedMinutes(dayTasks, date, "home", typeById);
   const draftValidDate = !!draft && isDate(draft.date) && draft.date >= draftMinDate && draft.date <= LAST_PLAN_DAY;
   const originalTask = draft?.id ? tasks.find(task => task.id === draft.id) : undefined;
   const movingPast = originalTask && originalTask.date < today;
-  const draftTargetType = draft ? targetGroup(draft.slot, typeById) : "home";
-  const draftTarget = dailyTargets[draftTargetType];
-  const draftTotal = draft && draftValidDate ? plannedMinutes(tasks, draft.date, draftTargetType, typeById, draft.id) + draft.minutes : 0;
-  const suggestedDate = draft && draftTotal > draftTarget && draftValidDate
-    ? nextFit(tasks, draft, addDays(draft.date, 1), draftTarget, typeById) : undefined;
-
   function chooseDate(next: string) {
     if (isDate(next)) setDate(calendarDay(next));
   }
@@ -702,23 +671,16 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <span>{dayTasks.length} việc</span>
           </div>
           {canSchedule && !resting && <button className="kg-secondary" disabled={scheduleLocked || !taskTypes.length} onClick={() => {
-            const preferred = homeMinutes >= dailyTargets.home && workMinutes < dailyTargets.work ? "work" : "home";
-            const type = typeById.get(preferred) ?? taskTypes.find(item => item.timeGroup === preferred) ?? taskTypes[0];
-            if (!type) return;
-            const remaining = dailyTargets[type.timeGroup] - (type.timeGroup === "work" ? workMinutes : homeMinutes);
-            setDraft({ id: "", date, title: "", slot: type.id, minutes: remaining >= 5 ? Math.min(30, remaining) : 15 });
+            const type = typeById.get("home") ?? taskTypes[0];
+            if (type) setDraft({ id: "", date, title: "", slot: type.id, minutes: 30 });
           }}><Plus size={16} /> Thêm việc</button>}
-        </div>
         {snapshot.data.reviews?.[date]?.completed ? <span className="kg-review-skip">Đã hoàn tất chu kỳ ôn tập</span> : <label className="kg-review-skip">
           <input type="checkbox" disabled={scheduleLocked} checked={!!snapshot.data.reviews?.[date]?.skipped}
             onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked },
               e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
           Không cần ôn lại ngày {dateFull(date)}
         </label>}
-        {canSchedule && !resting && <div className="kg-time">
-          <span data-over={workMinutes > dailyTargets.work}>{SLOTS.work} <strong>{timeLabel(workMinutes)} / {timeLabel(dailyTargets.work)}</strong></span>
-          <span data-over={homeMinutes > dailyTargets.home}>{SLOTS.home} <strong>{timeLabel(homeMinutes)} / {timeLabel(dailyTargets.home)}</strong></span>
-        </div>}
+        </div>
         <div className="kg-tasks">
           {!dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt lịch để lên lịch." : "Ngày này chưa có công việc."}</p>}
           {dayTasks.map((task) => (
@@ -748,7 +710,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           {past.map((task) => <div className="kg-task" key={task.id}>
             <div><strong>{task.title}</strong><small>{dateShort(task.date)} · {typeLabel(task.slot)} · {timeLabel(task.minutes)}</small></div>
             <button type="button" className="kg-secondary" disabled={scheduleLocked || !canReschedule} onClick={() => {
-              setDraft({ ...task, date: nextFit(tasks, task, upcomingDate, dailyTargets[targetGroup(task.slot, typeById)], typeById) ?? upcomingDate });
+              setDraft({ ...task, date: upcomingDate });
             }}>Dời lịch <ArrowUpRight size={14} /></button>
           </div>)}
         </div>}
@@ -826,17 +788,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                 .filter(({ day }) => day >= draftMinDate && day <= LAST_PLAN_DAY).map(({ day, label }) =>
                   <button key={day} type="button" className="kg-secondary" aria-pressed={day === draft.date}
                     onClick={() => setDraft({ ...draft, date: day })}>{label}</button>)}
-              {suggestedDate && !originalTask?.done && <button type="button" className="kg-secondary" onClick={() => setDraft({ ...draft, date: suggestedDate })}>
-                Còn chỗ ngày {dateShort(suggestedDate)}
-              </button>}
             </div>
             <label>Thời lượng (phút)<input type="number" required min={5} max={240} value={draft.minutes || ""} onChange={(event) => setDraft({ ...draft, minutes: Number(event.target.value) })} /></label>
             <div className="kg-energy" role="group" aria-label="Thời lượng nhanh">{[15, 30, 60, 120].map((minutes) =>
               <button key={minutes} type="button" className="kg-secondary" aria-pressed={draft.minutes === minutes}
                 onClick={() => setDraft({ ...draft, minutes })}>{minutes} phút</button>)}</div>
             </>}
-            {draftValidDate && <p className={draftTotal > draftTarget ? "kg-budget over" : "kg-budget"}>{SLOTS[draftTargetType]} ngày {dateShort(draft.date)}: {timeLabel(draftTotal)} / {timeLabel(draftTarget)}.
-              {draftTotal > draftTarget ? ` Vượt ${timeLabel(draftTotal - draftTarget)}.` : ""}</p>}
             {conflict && <button type="button" className="kg-secondary" onClick={async () => { setDraft(undefined); await load(); }}>Tải phiên bản mới</button>}
             <div className="kg-edit-actions">
               {draft.id && !movingPast && <button type="button" className="kg-secondary kg-danger" disabled={locked}

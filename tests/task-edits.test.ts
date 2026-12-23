@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { taskEditError } from "../src/lib/study-changes";
+import { isPlan, studySettings } from "../src/lib/study-plan";
+import { applyStudyChanges, createStudyChanges, taskEditError } from "../src/lib/study-changes";
 
 const today = "2026-12-23";
 const past = { id: "1", date: "2026-12-22", title: "Read", slot: "home", minutes: 15, done: false };
@@ -28,4 +29,18 @@ test("past tasks are immutable except rescheduling unfinished work", () => {
   assert.equal(taskEditError([past], [future], today), undefined);
   assert.equal(taskEditError([], [future], today), undefined);
   assert.equal(taskEditError([future], [], today), undefined);
+});
+
+test("legacy time targets do not affect task types or durations", () => {
+  const legacy = {
+    tasks: [current], logs: {},
+    settings: { dailyTargets: { work: 120, home: 60 }, taskTypes: [{ id: "home", name: "Home", timeGroup: "home" }] },
+  };
+  assert.ok(isPlan(legacy));
+  const settings = studySettings(legacy);
+  assert.deepEqual(settings, { taskTypes: [{ id: "home", name: "Home" }] });
+  settings.taskTypes.push({ id: "custom", name: "Reading" });
+  const saved = applyStudyChanges(legacy, createStudyChanges(legacy, { ...legacy, settings }));
+  assert.deepEqual(saved?.settings, settings);
+  assert.deepEqual(saved?.tasks, legacy.tasks);
 });

@@ -180,12 +180,6 @@ html:has(.kg) {
 :is(.kg, .kg-edit-dialog, .kg-confirm-dialog) :is(input, textarea)::placeholder { color: var(--kg-muted); }
 .kg-form textarea { display: block; resize: vertical; }
 .kg-form .kg-secondary { justify-self: start; }
-.kg-time { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.kg-time span { border-radius: 8px; padding: 4px 8px; background: var(--kg-gold-soft); color: var(--kg-ink); font-size: 12px; }
-.kg-time span strong { margin-left: 4px; color: var(--kg-ink); }
-.kg-time [data-over=true], .kg-budget.over { outline: 1px dashed var(--kg-cranberry); background: var(--kg-berry-soft); color: var(--kg-cranberry); font-weight: 700; }
-.kg-time [data-over=true] strong { color: inherit; }
-.kg-budget.over { border-radius: 6px; padding: 4px 8px; }
 .kg-budget { color: var(--kg-muted); font-size: 13px; }
 .kg-journal-date { margin-top: 4px !important; color: var(--kg-muted); font-size: 13px; }
 .kg-journal-time { margin-top: 3px !important; color: var(--kg-pine); font-size: 12px; font-weight: 650; }
