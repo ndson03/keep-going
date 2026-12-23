@@ -135,7 +135,7 @@ html:has(.kg) {
   border: 0;
   color: var(--kg-muted);
 }
-.kg-topic-heading .kg-icon:hover:not(:disabled) { color: var(--kg-pine); }
+.kg-topic-heading .kg-icon:hover:not(:disabled) { background: transparent; color: var(--kg-pine); }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .kg-topic-heading:not(:hover):not(:focus-within) .kg-icon { opacity: 0; }
   .kg-task-card .kg-task > .kg-icon { transition: opacity 150ms ease; }
