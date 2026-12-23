@@ -42,6 +42,7 @@ function overview(plan: Plan) {
   Object.keys(plan.weekTopics ?? {}).forEach(weekFor);
   if (plan.template !== "blank") roadmap.forEach((_, i) => weekFor(addDays(START, i * 7)));
   for (const task of plan.tasks) {
+    if (plan.restDays?.[task.date]) continue;
     const week = weekFor(task.date);
     week.total++;
     if (task.done) week.done++;
@@ -60,7 +61,7 @@ function learningContext(plan: Plan, today: string) {
   const end = addDays(start, 6);
   const logs = checkInsByDate(plan);
   const days = dueReviews(plan, today);
-  const pending = plan.tasks.filter(t => !t.done && t.date < today).sort((a,b) => b.date.localeCompare(a.date));
+  const pending = plan.tasks.filter(t => !t.done && (!plan.restDays?.[t.date] || t.onRest === "fixed") && t.date < today).sort((a,b) => b.date.localeCompare(a.date));
   const summary = ({ id, title, date, done }: Plan["tasks"][number]) => ({ id, title, date, done });
   return {
     memory: memoryText(plan.memory),

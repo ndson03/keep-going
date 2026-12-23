@@ -5,13 +5,13 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
-  Flame, ListTree, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
+  Flame, ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
 import {
   addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isUuid, LAST_PLAN_DAY,
-  PLAN_DAY, SLOTS, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
+  changeRest, remainingRest, PLAN_DAY, SLOTS, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
   type Plan, type Snapshot, type StudyPlanSummary, type StudyTaskType, type StudyTimeGroup, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
@@ -373,7 +373,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     setSwitching(true);
   }
 
-  async function save(data: Plan, message: string) {
+  async function save(data: Plan, message: string, rest?: { day: string; reason: string | null }) {
     if (!snapshot || busy.current || conflict) return false;
     busy.current = true;
     setSaving(true);
@@ -382,7 +382,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       const response = await fetch("/api/study-plan", {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "x-study-plan-id": id },
-        body: JSON.stringify({ changes: createStudyChanges(snapshot.data, data), version: snapshot.version }),
+        body: JSON.stringify({ changes: rest ? { rest } : createStudyChanges(snapshot.data, data), version: snapshot.version }),
       });
       const body = await response.json();
       if (response.status === 409) setConflict(true);
@@ -427,7 +427,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const topic = date === PLAN_DAY ? "Lên kế hoạch học" :
     snapshot?.data.weekTopics?.[week]
       ?? (hasRoadmap ? roadmap[weekIndex]?.[0] ?? "Tiếp tục hành trình" : "Chủ đề tuần");
-  const past = tasks.filter((task) => !task.done && task.date < today).sort((a, b) => a.date.localeCompare(b.date));
+  const rests = snapshot?.data.restDays ?? {};
+  const resting = rests[date];
+  const past = tasks.filter((task) => !task.done && (!rests[task.date] || task.onRest === "fixed") && task.date < today).sort((a, b) => a.date.localeCompare(b.date));
   const thisWeek = tasks.filter((task) => task.date >= week && task.date <= endOfWeek);
   const weekDone = thisWeek.filter((task) => task.done).length;
   const locked = loading || saving || conflict || !snapshot;
@@ -435,6 +437,8 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const workMinutes = plannedMinutes(dayTasks, date, "work", typeById);
   const homeMinutes = plannedMinutes(dayTasks, date, "home", typeById);
   const draftValidDate = !!draft && isDate(draft.date) && draft.date >= draftMinDate && draft.date <= LAST_PLAN_DAY;
+  const originalTask = draft?.id ? tasks.find(task => task.id === draft.id) : undefined;
+  const movingPast = originalTask && originalTask.date < today;
   const draftTargetType = draft ? targetGroup(draft.slot, typeById) : "home";
   const draftTarget = dailyTargets[draftTargetType];
   const draftTotal = draft && draftValidDate ? plannedMinutes(tasks, draft.date, draftTargetType, typeById, draft.id) + draft.minutes : 0;
@@ -451,7 +455,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     if (!draft || !snapshot || !draft.title.trim() || !isDate(draft.date) || !typeById.has(draft.slot)
       || draft.date < earliestTaskDate(currentDay) || draft.date > LAST_PLAN_DAY) return;
     const current = tasks.find((task) => task.id === draft.id);
-    const task = {
+    const task = movingPast ? { ...originalTask, date: draft.date } : {
       ...draft,
       title: draft.title.trim(),
       description: draft.description?.trim(),
@@ -568,9 +572,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const settingsControl = <StudySettingsDialog key={id} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
-  const streak = studyStreak(tasks, today);
+  const streak = studyStreak(tasks, today, rests);
   const streakState = streak.completedToday ? "active" : streak.count > 0 ? "pending" : "idle";
-  const streakTitle = streak.count > 0 && !streak.completedToday
+  const streakTitle = rests[today] ? "Ngày nghỉ · Giữ chuỗi " + streak.count + " ngày" : streak.count > 0 && !streak.completedToday
     ? `Chuỗi ${streak.count} ngày học liên tục (hôm nay chưa hoàn thành việc nào)`
     : `Chuỗi ${streak.count} ngày học liên tục`;
   const planHeader = activePlan && <div className="kg-header-key">
@@ -616,7 +620,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         const end = addDays(start, 6);
         const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(day => day >= upcomingDate && day <= last);
         const roadmapIndex = Math.round((+new Date(start) - +new Date(weekStart(START))) / 604800000);
-        const items = days.flatMap(day => byDay.get(day) ?? []);
+        const items = days.filter(day => !rests[day]).flatMap(day => byDay.get(day) ?? []);
         const done = items.filter(task => task.done).length;
         const isCurrentWeek = today >= start && today <= end;
         return <details className="kg-overview" key={start} open={isCurrentWeek}>
@@ -649,7 +653,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   }
 
   function setTaskDone(id: string, done: boolean) {
-    if (!snapshot || scheduleLocked) return;
+    if (!snapshot || scheduleLocked || tasks.find(t => t.id === id)?.date !== todayInVietnam()) return;
     void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) },
       done ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.");
   }
@@ -684,13 +688,20 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             return <button key={day} type="button" disabled={journalEditing} aria-pressed={date === day} aria-label={`${SHORT_DAYS[index]} ${dateShort(day)}${day === today ? ", hôm nay" : ""}`}
               className={date === day ? "kg-day active" : "kg-day"} aria-current={day === today ? "date" : undefined} onClick={() => setDate(day)}>
               <span>{SHORT_DAYS[index]}</span><strong>{day.slice(-2)}</strong>
-              <i className={entries.length && entries.every((task) => task.done) ? "complete" : entries.length ? "planned" : ""} />
+              {rests[day] ? <span title={rests[day].reason || "Ngày nghỉ"}><Moon size={15} aria-hidden="true" /></span> : <i className={entries.length && entries.every((task) => task.done) ? "complete" : entries.length ? "planned" : ""} />}
             </button>;
           })}
         </div>
         <div className="kg-task-head">
-          <div><h3>{date === today ? "Hôm nay" : dateShort(date)}</h3><span>{dayTasks.length} việc</span></div>
-          {canSchedule && <button className="kg-secondary" disabled={scheduleLocked || !taskTypes.length} onClick={() => {
+          <div className="kg-day-summary">
+            <div className="kg-day-heading">
+              <h3>{date === today ? "Hôm nay" : dateShort(date)}</h3>
+              <RestControl key={id + date} plan={snapshot.data} day={date} today={today} disabled={scheduleLocked}
+                submit={reason => save(snapshot.data, reason === null ? "Đã hoàn lượt nghỉ." : "Đã lưu ngày nghỉ.", { day: date, reason })} />
+            </div>
+            <span>{dayTasks.length} việc</span>
+          </div>
+          {canSchedule && !resting && <button className="kg-secondary" disabled={scheduleLocked || !taskTypes.length} onClick={() => {
             const preferred = homeMinutes >= dailyTargets.home && workMinutes < dailyTargets.work ? "work" : "home";
             const type = typeById.get(preferred) ?? taskTypes.find(item => item.timeGroup === preferred) ?? taskTypes[0];
             if (!type) return;
@@ -704,7 +715,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
               e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
           Không cần ôn lại ngày {dateFull(date)}
         </label>}
-        {canSchedule && <div className="kg-time">
+        {canSchedule && !resting && <div className="kg-time">
           <span data-over={workMinutes > dailyTargets.work}>{SLOTS.work} <strong>{timeLabel(workMinutes)} / {timeLabel(dailyTargets.work)}</strong></span>
           <span data-over={homeMinutes > dailyTargets.home}>{SLOTS.home} <strong>{timeLabel(homeMinutes)} / {timeLabel(dailyTargets.home)}</strong></span>
         </div>}
@@ -713,10 +724,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           {dayTasks.map((task) => (
             <div key={task.id} className="kg-task-card">
               <div className={task.done ? "kg-task done" : "kg-task"}>
-                <label><input type="checkbox" checked={task.done} disabled={scheduleLocked || !canSchedule}
+                <label><input type="checkbox" checked={task.done} disabled={scheduleLocked || task.date !== today || (!!resting && task.onRest !== "fixed")}
                   onChange={event => setTaskDone(task.id, event.target.checked)} />
-                  <span><strong>{task.title}</strong><small>{typeLabel(task.slot)} · {task.minutes} phút</small></span></label>
-                {(canSchedule || (!task.done && canReschedule)) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={scheduleLocked}
+                  <span><strong>{task.title}</strong><small>{typeLabel(task.slot)} · {task.minutes} phút{!task.done && (task.onRest === "fixed" ? " · Hạn cố định" : resting ? " · Đã bỏ qua" : "")}</small></span></label>
+                {(canSchedule || (!task.done && canReschedule && (!resting || task.onRest === "fixed"))) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={scheduleLocked}
                   onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
               </div>
               <TaskDescription task={task} />
@@ -784,16 +795,27 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       </div>
       <Dialog open={!!draft} onOpenChange={(open) => { if (!open && !saving) setDraft(undefined); }}>
         <DialogContent className="kg-edit-dialog">
-          <DialogTitle>{draft?.id ? "Chỉnh công việc" : "Thêm công việc"}</DialogTitle>
+          <DialogTitle>{movingPast ? "Dời việc chưa xong" : draft?.id ? "Chỉnh công việc" : "Thêm công việc"}</DialogTitle>
           {draft && <form className="kg-form kg-edit" onSubmit={saveTask}>
+            {movingPast ? <>
+              <strong>{originalTask.title}</strong>
+              <label>Ngày học mới<input type="date" required min={draftMinDate} max={LAST_PLAN_DAY} value={draft.date} onChange={event => setDraft({ ...draft, date: event.target.value })} /></label>
+            </> : <>
             <label>Công việc<input autoFocus required maxLength={320} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
+            <label>Khi nghỉ
+              <select value={draft.onRest ?? "move"} onChange={e => setDraft({ ...draft, onRest: e.target.value as Task["onRest"] })}>
+                <option value="move">Việc một lần · Dời sang ngày học tiếp theo</option>
+                <option value="skip">Việc lặp lại · Bỏ qua lần này</option>
+                <option value="fixed">Hạn cố định · Giữ nguyên ngày</option>
+              </select>
+            </label>
             <label>Nội dung học
               <textarea rows={3} maxLength={TASK_DESCRIPTION_LIMIT} value={draft.description ?? ""}
                 placeholder="Cần đọc gì, nắm được gì và làm bài thực hành nào"
                 onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
             </label>
             <div className="kg-edit-fields">
-              <label>Ngày học<input type="date" required min={draftMinDate} max={LAST_PLAN_DAY} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
+              <label>Ngày học<input type="date" disabled={originalTask?.done} required min={draftMinDate} max={LAST_PLAN_DAY} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
               <label>Loại công việc<select value={draft.slot} onChange={(event) => setDraft({ ...draft, slot: event.target.value })}>
                 {!typeById.has(draft.slot) && <option value={draft.slot} disabled>Chọn loại công việc</option>}
                 {taskTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
@@ -804,7 +826,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                 .filter(({ day }) => day >= draftMinDate && day <= LAST_PLAN_DAY).map(({ day, label }) =>
                   <button key={day} type="button" className="kg-secondary" aria-pressed={day === draft.date}
                     onClick={() => setDraft({ ...draft, date: day })}>{label}</button>)}
-              {suggestedDate && <button type="button" className="kg-secondary" onClick={() => setDraft({ ...draft, date: suggestedDate })}>
+              {suggestedDate && !originalTask?.done && <button type="button" className="kg-secondary" onClick={() => setDraft({ ...draft, date: suggestedDate })}>
                 Còn chỗ ngày {dateShort(suggestedDate)}
               </button>}
             </div>
@@ -812,11 +834,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <div className="kg-energy" role="group" aria-label="Thời lượng nhanh">{[15, 30, 60, 120].map((minutes) =>
               <button key={minutes} type="button" className="kg-secondary" aria-pressed={draft.minutes === minutes}
                 onClick={() => setDraft({ ...draft, minutes })}>{minutes} phút</button>)}</div>
+            </>}
             {draftValidDate && <p className={draftTotal > draftTarget ? "kg-budget over" : "kg-budget"}>{SLOTS[draftTargetType]} ngày {dateShort(draft.date)}: {timeLabel(draftTotal)} / {timeLabel(draftTarget)}.
               {draftTotal > draftTarget ? ` Vượt ${timeLabel(draftTotal - draftTarget)}.` : ""}</p>}
             {conflict && <button type="button" className="kg-secondary" onClick={async () => { setDraft(undefined); await load(); }}>Tải phiên bản mới</button>}
             <div className="kg-edit-actions">
-              {draft.id && <button type="button" className="kg-secondary kg-danger" disabled={locked}
+              {draft.id && !movingPast && <button type="button" className="kg-secondary kg-danger" disabled={locked}
                 onClick={() => requestDelete({ type: "task", id: draft.id, title: tasks.find((task) => task.id === draft.id)?.title ?? draft.title })}>
                 <Trash2 size={16} /> Xóa
               </button>}
@@ -841,4 +864,85 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       </Dialog>
     </main>
   );
+}
+
+function RestControl({ plan, day, today, disabled, submit }: {
+  plan: Plan; day: string; today: string; disabled: boolean; submit: (reason: string | null) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const rest = plan.restDays?.[day];
+  const editable = day === today || day === addDays(today, -1);
+  if (!editable && !rest) return null;
+  const left = remainingRest(plan.restDays, day);
+  const preview = editable && changeRest(plan, { day, reason: rest ? null : "" }, today);
+  const pending = plan.tasks.filter(t => !t.done && t.date === day);
+  if (!rest && !preview) return null;
+  const label = rest ? "Hủy nghỉ" : day === today ? "Nghỉ hôm nay" : "Nghỉ";
+  const moved = preview ? preview.tasks.filter(t => preview.restDays?.[day]?.moved.includes(t.id)) : [];
+  const skipped = pending.filter(t => t.onRest === "skip");
+  const fixed = pending.filter(t => t.onRest === "fixed");
+  return <>
+    {rest && <span className="kg-rest-note">Ngày nghỉ{rest.reason && " · " + rest.reason}</span>}
+    {preview && <Dialog open={open} onOpenChange={value => {
+      if (value) setReason("");
+      setOpen(value);
+    }}>
+      <DialogTrigger asChild>
+        <button type="button" className="kg-quiet kg-rest-action" disabled={disabled}>
+          <Moon size={15} aria-hidden="true" />{label}
+        </button>
+      </DialogTrigger>
+      <DialogContent className="kg-edit-dialog kg-rest-dialog">
+        <header>
+          <span><Moon size={21} aria-hidden="true" /></span>
+          <div>
+            <DialogTitle>{rest ? "Hủy ngày nghỉ" : label}</DialogTitle>
+            <p>{dateFull(day)}</p>
+          </div>
+        </header>
+        <div className="kg-rest-summary">
+          <strong>{rest ? "Hoàn lại 1 lượt nghỉ" : "Giữ nguyên chuỗi học"}</strong>
+          <DialogDescription>
+            {rest ? "Các việc chưa xong được tự động dời sẽ trở về lịch cũ." :
+              "Dùng 1 lượt, còn " + (left - 1) + "/3 lượt nghỉ trong tháng " + Number(day.slice(5, 7)) + "."}
+          </DialogDescription>
+        </div>
+        <form className="kg-form" onSubmit={async e => {
+          e.preventDefault();
+          const value = reason === "Khác" ? String(new FormData(e.currentTarget).get("other") ?? "") : reason;
+          if (await submit(rest ? null : value)) setOpen(false);
+        }}>
+          {!rest && <>
+            {!!pending.length && <div className="kg-rest-tasks">
+              {!!moved.length && <details>
+                <summary>Dời {moved.length} việc sang {dateShort(moved[0].date)}</summary>
+                {moved.map(t => <p key={t.id}>{t.title}</p>)}
+              </details>}
+              {!!skipped.length && <details>
+                <summary>Bỏ qua {skipped.length} việc lặp lại</summary>
+                {skipped.map(t => <p key={t.id}>{t.title}</p>)}
+              </details>}
+              {!!fixed.length && <div><strong>Vẫn đến hạn trong ngày</strong>
+                {fixed.map(t => <p key={t.id}>{t.title}</p>)}
+              </div>}
+            </div>}
+            <fieldset>
+              <legend>Lý do nghỉ <span>(không bắt buộc)</span></legend>
+              <div className="kg-rest-options">
+                {["Sức khỏe", "Bận công việc", "Gia đình", "Du lịch", "Cần nghỉ ngơi", "Khác"].map(r =>
+                  <button type="button" key={r} aria-pressed={reason === r}
+                    onClick={() => setReason(reason === r ? "" : r)}>{r}</button>)}
+              </div>
+            </fieldset>
+            {reason === "Khác" && <input name="other" maxLength={160} aria-label="Lý do khác" placeholder="Nhập lý do nghỉ" />}
+          </>}
+          <footer>
+            <button type="button" className="kg-quiet" disabled={disabled} onClick={() => setOpen(false)}>Quay lại</button>
+            <button className="kg-primary" disabled={disabled}>{rest ? "Xác nhận hủy nghỉ" : "Xác nhận nghỉ"}</button>
+          </footer>
+        </form>
+      </DialogContent>
+    </Dialog>}
+  </>;
 }

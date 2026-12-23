@@ -70,7 +70,7 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
           if (!slot) throw new Error(`Công việc thứ ${index + 1} có mã loại không hợp lệ. Hãy chọn mã trong danh sách loại công việc.`);
           return {
             id: task.id ?? crypto.randomUUID(), date: task.date, title: task.title,
-            slot, minutes: task.minutes, done: task.done ?? false,
+            slot, onRest: task.onRest, minutes: task.minutes, done: task.done ?? false,
             description: task.description === undefined && typeof task.id === "string"
               ? original.get(task.id)?.description : task.description,
           };
@@ -93,7 +93,7 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
         if (!before) {
           taskChanges.push({ kind: "added", after });
         } else if (before.date !== after.date || before.title !== after.title || before.slot !== after.slot
-          || before.minutes !== after.minutes || before.done !== after.done || before.description !== after.description) {
+          || before.onRest !== after.onRest || before.minutes !== after.minutes || before.done !== after.done || before.description !== after.description) {
           taskChanges.push({ kind: "changed", before, after });
         }
       }

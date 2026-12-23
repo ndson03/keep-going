@@ -1,7 +1,7 @@
-import { checkInsByDate, isPlan, isRecord, sameStudySettings, studySettings, type CheckIn, type Plan, type Task } from "./study-plan";
+import { earliestTaskDate, LAST_PLAN_DAY, checkInsByDate, isPlan, isRecord, sameStudySettings, studySettings, type CheckIn, type Plan, type Task } from "./study-plan";
 import { sameCheckInImages } from "./check-in-images";
 
-const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done"] as const;
+const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done", "onRest"] as const;
 const CHECK_IN_TEXT_FIELDS = ["energy", "learned", "blocker", "next", "body"] as const;
 const CHECK_IN_FIELDS = [...CHECK_IN_TEXT_FIELDS, "images"];
 
@@ -125,4 +125,22 @@ export function applyStudyChanges(plan: Plan, changes: unknown): Plan | null {
     ...(changes.settings === undefined ? {} : { settings: changes.settings }),
   };
   return isPlan(next) ? next : null;
+}
+
+export function taskEditError(before: Task[], after: Task[], today: string) {
+  const previous = new Map(before.map(task => [task.id, task]));
+  const history = "Chỉ có thể dời việc chưa xong trong quá khứ sang hôm nay hoặc ngày sau.";
+  for (const task of after) {
+    const old = previous.get(task.id);
+    previous.delete(task.id);
+    const changes = changedTask(old, task);
+    if (!changes) continue;
+    if (old && old.date < today && (old.done || Object.keys(changes).some(key => key !== "date"))) return history;
+    if (task.date < earliestTaskDate(today) || task.date > LAST_PLAN_DAY) return history;
+    if ((task.done !== (old?.done ?? false) && (task.date !== today || (old && old.date !== today)))
+      || (task.done && old && task.date !== old.date)) {
+      return "Chỉ được thay đổi trạng thái việc của hôm nay. Hãy mở lại việc đã xong trước khi dời lịch.";
+    }
+  }
+  if ([...previous.values()].some(task => task.date < today)) return history;
 }

@@ -1,8 +1,9 @@
+import { changeRest } from "@/src/lib/study-plan";
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
-import { applyStudyChanges } from "@/src/lib/study-changes";
-import { canEditCheckIn, checkInsByDate, earliestTaskDate, isPlan, isRecord, isUuid, isStudyTaskTypeList, LAST_PLAN_DAY, sameCheckIn, sameCheckInContent, START, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
+import { applyStudyChanges, taskEditError } from "@/src/lib/study-changes";
+import { canEditCheckIn, checkInsByDate, isPlan, isRecord, isUuid, isStudyTaskTypeList, LAST_PLAN_DAY, sameCheckIn, sameCheckInContent, START, STUDY_PLAN_NAME_LIMIT, todayInVietnam, type Plan } from "@/src/lib/study-plan";
 import { initialPlan, updatePlanStart } from "@/src/lib/study-roadmap";
 import { migrateReviews } from "@/src/lib/study-review";
 
@@ -124,15 +125,16 @@ async function savePlan(request: Request, partial: boolean) {
         return json({ error: "Không thể xóa loại còn công việc sử dụng." }, 400);
       }
     }
-    const data = partial
+    const rest = partial && isRecord(submitted) && submitted.rest !== undefined;
+    const data = rest ? changeRest(previous, submitted.rest, todayInVietnam()) : partial
       ? applyStudyChanges(previous, body.changes)
       : replacementPlan(body.data, previous);
     if (!data) return json({ error: "Lịch hoặc thay đổi không hợp lệ." }, 400);
-    const previousDates = new Map(previous.tasks.map((task) => [task.id, task.date]));
+    if (!rest) data.restDays = previous.restDays ?? {};
     const today = todayInVietnam();
-    if (data.tasks.some((task) => (task.date < earliestTaskDate(today) || task.date > LAST_PLAN_DAY)
-      && previousDates.get(task.id) !== task.date)) {
-      return json({ error: "Ngày công việc nằm ngoài phạm vi chỉnh sửa." }, 400);
+    if (!rest) {
+      const error = taskEditError(previous.tasks, data.tasks, today);
+      if (error) return json({ error }, 400);
     }
     if (Object.entries(data.weekTopics ?? {}).some(([week, topic]) =>
       week > LAST_PLAN_DAY && previous.weekTopics?.[week] !== topic)) {

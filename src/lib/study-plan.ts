@@ -3,7 +3,7 @@ import { isCheckInImage, sameCheckInImages, type CheckInImages } from "./check-i
 
 export const START = "2026-12-15";
 export const PLAN_DAY = "2026-12-14";
-export const ALLOW_PAST_EDITS = true;
+export const ALLOW_PAST_CHECK_INS = true;
 export const LAST_PLAN_DAY = "2027-12-31";
 export const STUDY_PLAN_ID_KEY = "keep-going.plan-id.v1";
 export const STUDY_PLAN_NAME_LIMIT = 64;
@@ -42,6 +42,7 @@ export function sameStudySettings(a: StudySettings, b: StudySettings) {
 }
 
 export type Task = {
+  onRest?: "move" | "skip" | "fixed";
   id: string;
   date: string;
   title: string;
@@ -63,6 +64,7 @@ export type CheckIn = {
   checkedInAt?: string;
 };
 export type Plan = {
+  restDays?: Record<string, { reason: string; moved: string[] }>;
   memory?: LearningMemory;
   reviews?: Record<string, DayReview>;
   tasks: Task[];
@@ -134,11 +136,11 @@ export function todayInVietnam() {
 }
 
 export function earliestTaskDate(today: string) {
-  return ALLOW_PAST_EDITS || today < PLAN_DAY ? PLAN_DAY : today;
+  return today < PLAN_DAY ? PLAN_DAY : today;
 }
 
 export function canEditCheckIn(day: string, today: string) {
-  return day >= PLAN_DAY && day <= LAST_PLAN_DAY && (day === today || (ALLOW_PAST_EDITS && day < today));
+  return day >= PLAN_DAY && day <= LAST_PLAN_DAY && (day === today || (ALLOW_PAST_CHECK_INS && day < today));
 }
 
 export function weekStart(date: string) {
@@ -197,6 +199,7 @@ function isReview(review: unknown): review is DayReview {
 
 export function isPlan(value: unknown): value is Plan {
   if (!isRecord(value) || !Array.isArray(value.tasks) || value.tasks.length > 1000
+    || (value.restDays !== undefined && !validRestDays(value.restDays))
     || (value.memory !== undefined && !isLearningMemory(value.memory))
     || !isRecord(value.logs) || Object.keys(value.logs).length > 730
     || (value.reviews !== undefined && (!isRecord(value.reviews)
@@ -216,6 +219,7 @@ export function isPlan(value: unknown): value is Plan {
   const typeIds = new Set((configuredTypes ?? DEFAULT_STUDY_SETTINGS.taskTypes).map(type => type.id));
   for (const task of value.tasks) {
     if (!isRecord(task) || !boundedText(task.id, 80) || !task.id || ids.has(task.id)
+      || (task.onRest !== undefined && task.onRest !== "move" && task.onRest !== "skip" && task.onRest !== "fixed")
       || typeof task.done !== "boolean" || !hasTaskFields(task, typeIds)) return false;
     if (task.review !== undefined && (!task.done || !isReview(task.review))) return false;
     ids.add(task.id);
@@ -236,17 +240,69 @@ export function isCheckIn(value: unknown): value is CheckIn {
 }
 
 /** Count consecutive study days ending today (or yesterday if today has no completed task yet). */
-export function studyStreak(tasks: readonly Task[], today: string): { count: number; completedToday: boolean } {
+export function studyStreak(tasks: readonly Task[], today: string, rest: Plan["restDays"] = {}): { count: number; completedToday: boolean } {
   const doneDays = new Set<string>();
   for (const task of tasks) {
-    if (task.done && task.date <= today) doneDays.add(task.date);
+    if (task.done && !rest[task.date] && task.date <= today) doneDays.add(task.date);
   }
   const completedToday = doneDays.has(today);
   let cursor = completedToday ? today : addDays(today, -1);
   let count = 0;
-  while (doneDays.has(cursor)) {
-    count += 1;
+  while (doneDays.has(cursor) || rest[cursor]) {
+    if (!rest[cursor]) count += 1;
     cursor = addDays(cursor, -1);
   }
   return { count, completedToday };
+}
+
+export function remainingRest(rest: Plan["restDays"], day: string) {
+  return 3 - Object.keys(rest ?? {}).filter(d => d.startsWith(day.slice(0, 7))).length;
+}
+
+function validRestDays(value: unknown) {
+  return isRecord(value) && Object.entries(value).every(([day, entry]) =>
+    isDate(day) && day >= PLAN_DAY && day <= LAST_PLAN_DAY && isRecord(entry)
+    && typeof entry.reason === "string" && entry.reason.length <= 160
+    && Array.isArray(entry.moved) && entry.moved.every(id => typeof id === "string")
+    && remainingRest(value as Plan["restDays"], day) >= 0
+    && !(value[addDays(day, -1)] && value[addDays(day, -2)]));
+}
+
+export function changeRest(plan: Plan, action: unknown, today: string): Plan | null {
+  if (!isRecord(action)) return null;
+  const { day, reason } = action;
+  if (!isDate(day) || day < addDays(today, -1) || day > today) return null;
+  const restDays = { ...plan.restDays };
+  const existing = restDays[day];
+  if (reason === null) {
+    if (!existing) return null;
+    delete restDays[day];
+  } else {
+    if (existing || typeof reason !== "string" || plan.tasks.some(task => task.date === day && task.done)) return null;
+    restDays[day] = { reason: reason.trim(), moved: [] };
+    if (!validRestDays(restDays)) return null;
+  }
+  // Replay automatic moves from their original dates, preserving manual edits.
+  const original = new Map<string, string>();
+  const destination = new Map<string, string>();
+  for (const d of Object.keys(plan.restDays ?? {}).sort()) {
+    for (const id of plan.restDays![d].moved) {
+      if (!original.has(id)) original.set(id, d);
+      destination.set(id, addDays(d, 1));
+    }
+  }
+  for (const d of Object.keys(restDays)) restDays[d] = { ...restDays[d], moved: [] };
+  const tasks = plan.tasks.map(task => {
+    if (task.done || task.onRest === "skip" || task.onRest === "fixed") return task;
+    const automatic = destination.get(task.id) === task.date;
+    if (!automatic && (existing || task.date !== day)) return task;
+    let date = automatic ? original.get(task.id)! : task.date;
+    while (restDays[date]) {
+      restDays[date].moved.push(task.id);
+      date = addDays(date, 1);
+    }
+    return { ...task, date };
+  });
+  if (tasks.some(t => t.date > LAST_PLAN_DAY)) return null;
+  return { ...plan, restDays, tasks };
 }
