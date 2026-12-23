@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { isPlan, studySettings } from "../src/lib/study-plan";
+import { isPlan, studySettings, taskColor, type Plan } from "../src/lib/study-plan";
 import { applyStudyChanges, createStudyChanges, taskEditError } from "../src/lib/study-changes";
 
 const today = "2026-12-23";
@@ -43,4 +43,17 @@ test("legacy time targets do not affect task types or durations", () => {
   const saved = applyStudyChanges(legacy, createStudyChanges(legacy, { ...legacy, settings }));
   assert.deepEqual(saved?.settings, settings);
   assert.deepEqual(saved?.tasks, legacy.tasks);
+});
+
+test("task colors default by type and persist through settings patches", () => {
+  assert.deepEqual(["work", "home", "english", "career", "custom"].map(id => taskColor(id)),
+    ["blue", "green", "purple", "orange", "teal"]);
+  const plan: Plan = { tasks: [current], logs: {} };
+  const settings = { taskTypes: studySettings(plan).taskTypes.map(type =>
+    type.id === "home" ? { ...type, color: "pink" as const } : type) };
+  const saved = applyStudyChanges(plan, createStudyChanges(plan, { ...plan, settings }));
+  assert.ok(saved);
+  assert.deepEqual(studySettings(saved), settings);
+  assert.equal(taskColor("home", "pink"), "pink");
+  assert.equal(isPlan({ ...plan, settings: { taskTypes: [{ id: "home", name: "Home", color: "invalid" }] } }), false);
 });

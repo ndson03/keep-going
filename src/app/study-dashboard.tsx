@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { createStudyChanges } from "@/src/lib/study-changes";
 import {
   addDays, canEditCheckIn, checkInsByDate, earliestTaskDate, isDate, isPlan, isStudyPlanSummary, isUuid, LAST_PLAN_DAY,
-  changeRest, remainingRest, PLAN_DAY, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
+  changeRest, remainingRest, PLAN_DAY, START, STUDY_PLAN_NAME_LIMIT, STUDY_PLAN_ID_KEY, studySettings, studyStreak, taskColor, TASK_DESCRIPTION_LIMIT, todayInVietnam, weekStart, WEEK_TOPIC_LIMIT,
   type Plan, type Snapshot, type StudyPlanSummary, type Task,
 } from "@/src/lib/study-plan";
 import { roadmap } from "@/src/lib/study-roadmap";
@@ -413,7 +413,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const { taskTypes } = settings;
   const typeById = new Map(taskTypes.map(type => [type.id, type]));
   const typeOrder = new Map(taskTypes.map((type, index) => [type.id, index]));
-  const typeLabel = (slot: string) => typeById.get(slot)?.name ?? slot;
+  function typeLabel(slot: string) {
+    const type = typeById.get(slot);
+    return <span className="kg-type-label" data-task-color={taskColor(slot, type?.color)}>{type?.name ?? slot}</span>;
+  }
   const dayTasks = tasks.filter(task => task.date === date).sort((a, b) => (typeOrder.get(a.slot) ?? 0) - (typeOrder.get(b.slot) ?? 0));
   const upcomingDate = today > PLAN_DAY ? today : PLAN_DAY;
   const canReschedule = upcomingDate <= LAST_PLAN_DAY;
@@ -707,10 +710,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
                 <label><input type="checkbox" checked={task.done} disabled={scheduleLocked || task.date !== today || (!!resting && task.onRest !== "fixed")}
                   onChange={event => setTaskDone(task.id, event.target.checked)} />
                   <span><strong>{task.title}</strong><small>{typeLabel(task.slot)} · {task.minutes} phút{!task.done && (task.onRest === "fixed" ? " · Hạn cố định" : resting ? " · Đã bỏ qua" : "")}</small></span></label>
+                <TaskDescription task={task} />
                 {(canSchedule || (!task.done && canReschedule && (!resting || task.onRest === "fixed"))) && <button type="button" className="kg-icon" aria-label={`${canSchedule ? "Chỉnh" : "Dời"} ${task.title}`} disabled={scheduleLocked}
                   onClick={() => setDraft({ ...task, date: canSchedule ? task.date : upcomingDate })}><Pencil size={16} /></button>}
               </div>
-              <TaskDescription task={task} />
             </div>
           ))}
         </div>
@@ -798,7 +801,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
               </select>
             </label>
             <label>Nội dung học
-              <textarea rows={3} maxLength={TASK_DESCRIPTION_LIMIT} value={draft.description ?? ""}
+              <textarea rows={6} maxLength={TASK_DESCRIPTION_LIMIT} value={draft.description ?? ""}
                 placeholder="Cần đọc gì, nắm được gì và làm bài thực hành nào"
                 onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
             </label>

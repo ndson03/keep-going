@@ -127,8 +127,15 @@ html:has(.kg) {
 .kg-topic-heading, .kg-topic-form { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .kg-topic-form { flex-wrap: wrap; }
 .kg .kg-topic-heading h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.kg-topic-heading .kg-icon, .kg-tasks .kg-task .kg-icon { background: transparent; border-color: transparent; color: var(--kg-muted); }
-.kg-topic-heading .kg-icon:hover:not(:disabled), .kg-tasks .kg-task .kg-icon:hover:not(:disabled) { color: var(--kg-pine); }
+.kg-topic-heading .kg-icon { background: transparent; border-color: transparent; color: var(--kg-muted); }
+.kg-topic-heading .kg-icon:hover:not(:disabled) { color: var(--kg-pine); }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .kg-task-card .kg-task > .kg-icon { transition: opacity 150ms ease; }
+  .kg-task-card:not(:hover):not(:focus-within) .kg-task > .kg-icon { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kg-task-card .kg-task > .kg-icon { transition: none; }
+}
 .kg-topic-form input {
   flex: 1 1 180px;
   min-width: 0;
@@ -453,9 +460,9 @@ html:has(.kg) {
 .kg-settings-fields legend { margin-bottom: 6px; color: var(--kg-muted); font-size: 13px; font-weight: 700; }
 .kg-settings-types { display: grid; gap: 5px; }
 .kg-settings-types li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid var(--kg-line); border-radius: 8px; }
-.kg-settings-types li > span { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.kg-type-setting { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .kg-settings-types small { display: block; color: var(--kg-muted); font-size: 11px; }
-.kg-settings-types button:not(:disabled) { color: var(--kg-cranberry); }
+.kg-settings-types .kg-danger:not(:disabled) { color: var(--kg-cranberry); }
 .kg-settings-add-type { margin-top: 8px; }
 .kg-settings-type-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .kg-edit .kg-energy .kg-secondary { min-height: 34px; padding: 4px 9px; }
@@ -490,8 +497,23 @@ html:has(.kg) {
   background: var(--kg-bg);
 }
 .kg-tasks .kg-task { padding: 8px 10px; }
-.kg-task-card .kg-task { border: 0; }
-.kg-task-card .kg-task-description { margin: 0 10px 9px 35px; }
+.kg-task-card .kg-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 9px;
+  border: 0;
+}
+.kg-task-card .kg-task > .kg-icon {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  place-self: center;
+  display: grid;
+  place-items: center;
+  height: 34px;
+}
+.kg-task-card .kg-task-description { grid-column: 1; margin: 6px 0 0 27px; }
+.kg-task-card .kg-task-description[open] { grid-column: 1 / -1; }
+.kg-task-card .kg-task-description[open] + .kg-icon { grid-row: 1; }
 .kg-task-description { min-width: 0; font-size: 13px; }
 .kg-task-description > summary { width: fit-content; cursor: pointer; color: var(--kg-pine); }
 .kg-task-description > p, .kg-json-description {
@@ -752,3 +774,17 @@ label.kg-review-skip { cursor: pointer; }
   .kg-day-heading { gap: 2px; }
   .kg-task-head:has(.kg-rest-action) > .kg-secondary { padding-inline: 7px; gap: 4px; }
 }
+
+[data-task-color="blue"] { --tag-bg: #e1edff; --tag-ink: #264e88; }
+[data-task-color="green"] { --tag-bg: #dcf3e2; --tag-ink: #205c40; }
+[data-task-color="purple"] { --tag-bg: #eee6fc; --tag-ink: #62408b; }
+[data-task-color="orange"] { --tag-bg: #ffebd5; --tag-ink: #894314; }
+[data-task-color="pink"] { --tag-bg: #fce4ec; --tag-ink: #903654; }
+[data-task-color="teal"] { --tag-bg: #d6f3f2; --tag-ink: #135b60; }
+[data-task-color] { background: var(--tag-bg); color: var(--tag-ink); }
+.dark [data-task-color] { background: color-mix(in srgb, var(--tag-ink) 60%, #101622); color: var(--tag-bg); }
+.kg-type-label { display: inline-block; max-width: 100%; overflow-wrap: anywhere; border-radius: 6px; padding: 2px 7px; font-size: 12px; font-weight: 600; line-height: 1.45; }
+.kg-type-setting small { margin-top: 3px; }
+.kg-color-picker { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 2px; }
+.kg-color-picker button { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
+.kg-color-picker button[aria-pressed=true] { outline: 2px solid var(--tag-ink); outline-offset: 2px; }

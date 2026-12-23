@@ -19,7 +19,24 @@ export const SLOTS = {
 } as const;
 
 export type Slot = string;
+export const TASK_COLORS = {
+  blue: "Xanh dương", green: "Xanh lá", purple: "Tím", orange: "Cam", pink: "Hồng", teal: "Xanh ngọc",
+} as const;
+export type TaskColor = keyof typeof TASK_COLORS;
+
+export function taskColor(id: string, color?: TaskColor): TaskColor {
+  if (color) return color;
+  switch (id) {
+    case "work": return "blue";
+    case "home": return "green";
+    case "english": return "purple";
+    case "career": return "orange";
+    default: return "teal";
+  }
+}
+
 export type StudyTaskType = {
+  color?: TaskColor;
   id: string;
   name: string;
 };
@@ -31,7 +48,7 @@ const DEFAULT_STUDY_SETTINGS: StudySettings = {
 export function sameStudySettings(a: StudySettings, b: StudySettings) {
   return a.taskTypes.length === b.taskTypes.length && a.taskTypes.every((type, index) => {
     const other = b.taskTypes[index];
-    return type.id === other.id && type.name === other.name;
+    return type.id === other.id && type.name === other.name && type.color === other.color;
   });
 }
 
@@ -74,7 +91,7 @@ export type StudyPlanSummary = { id: string; name: string | null; updatedAt: str
 
 export function studySettings(plan?: Plan): StudySettings {
   return {
-    taskTypes: plan?.settings?.taskTypes?.map(({ id, name }) => ({ id, name })) ?? DEFAULT_STUDY_SETTINGS.taskTypes,
+    taskTypes: plan?.settings?.taskTypes?.map(({ id, name, color }) => color ? { id, name, color } : { id, name }) ?? DEFAULT_STUDY_SETTINGS.taskTypes,
   };
 }
 
@@ -156,6 +173,7 @@ function boundedText(value: unknown, limit: number): value is string {
 
 function isStudyTaskType(value: unknown): value is StudyTaskType {
   return isRecord(value) && boundedText(value.id, 80) && value.id.trim() !== ""
+    && (value.color === undefined || (typeof value.color === "string" && Object.hasOwn(TASK_COLORS, value.color)))
     && boundedText(value.name, STUDY_TASK_TYPE_NAME_LIMIT) && value.name.trim() !== "";
 }
 
