@@ -674,12 +674,6 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             const type = typeById.get("home") ?? taskTypes[0];
             if (type) setDraft({ id: "", date, title: "", slot: type.id, minutes: 30 });
           }}><Plus size={16} /> Thêm việc</button>}
-        {snapshot.data.reviews?.[date]?.completed ? <span className="kg-review-skip">Đã hoàn tất chu kỳ ôn tập</span> : <label className="kg-review-skip">
-          <input type="checkbox" disabled={scheduleLocked} checked={!!snapshot.data.reviews?.[date]?.skipped}
-            onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked },
-              e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
-          Không cần ôn lại ngày {dateFull(date)}
-        </label>}
         </div>
         <div className="kg-tasks">
           {!dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt lịch để lên lịch." : "Ngày này chưa có công việc."}</p>}
@@ -696,6 +690,14 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             </div>
           ))}
         </div>
+        {(dayTasks.some(task => task.done) || snapshot.data.reviews?.[date]) && (
+          snapshot.data.reviews?.[date]?.completed ? <span className="kg-review-skip">Đã hoàn tất chu kỳ ôn tập</span> : <label className="kg-review-skip">
+            <input type="checkbox" disabled={scheduleLocked} checked={!!snapshot.data.reviews?.[date]?.skipped}
+              onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked },
+                e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
+            Không cần ôn lại nội dung ngày này
+          </label>
+        )}
         <div className="kg-schedule-footer">
           <div className="kg-schedule-navigation">
             <label className="kg-schedule-date">Đi tới ngày <input type="date" min={PLAN_DAY} max={LAST_PLAN_DAY} value={date} disabled={journalEditing} onChange={(event) => chooseDate(event.target.value)} /></label>

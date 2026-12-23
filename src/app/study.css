@@ -686,7 +686,8 @@ html:has(.kg) {
 .kg-hub summary { padding: 8px 0; font-weight: 600; color: var(--kg-pine); }
 .kg-hub button.kg-hub-row:hover { background: var(--kg-soft); }
 
-.kg-review-skip { display: flex; align-items: center; gap: 8px; color: var(--kg-muted); font-size: 14px; cursor: pointer; accent-color: var(--kg-pine); }
+.kg-review-skip { display: flex; align-items: center; gap: 8px; color: var(--kg-muted); font-size: 13px; padding-block: 6px; accent-color: var(--kg-pine); }
+label.kg-review-skip { cursor: pointer; }
 .kg-hub { font-size: 14px; overflow-wrap: anywhere; padding-block: 12px; }
 .kg-hub-bar, .kg-hub-line, .kg-hub-actions, .kg-hub-today { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kg-hub-bar, .kg-hub-line { justify-content: space-between; }
