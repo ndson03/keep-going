@@ -127,9 +127,17 @@ html:has(.kg) {
 .kg-topic-heading, .kg-topic-form { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .kg-topic-form { flex-wrap: wrap; }
 .kg .kg-topic-heading h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.kg-topic-heading .kg-icon { background: transparent; border-color: transparent; color: var(--kg-muted); }
+.kg-topic-heading .kg-icon {
+  vertical-align: middle;
+  margin-block: -5px;
+  margin-inline-start: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--kg-muted);
+}
 .kg-topic-heading .kg-icon:hover:not(:disabled) { color: var(--kg-pine); }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .kg-topic-heading:not(:hover):not(:focus-within) .kg-icon { opacity: 0; }
   .kg-task-card .kg-task > .kg-icon { transition: opacity 150ms ease; }
   .kg-task-card:not(:hover):not(:focus-within) .kg-task > .kg-icon { opacity: 0; }
 }

@@ -145,7 +145,7 @@ function StudyLoading({ overview }: { overview: boolean }) {
             <div className="kg-section-head kg-schedule-head">
               <div className="kg-topic">
                 <div className="kg-label"><span className="kg-skeleton">LỊCH HỌC</span></div>
-                <div className="kg-topic-heading"><h2><span className="kg-skeleton">Chủ đề tuần</span></h2><span className="kg-icon kg-skeleton" /></div>
+                <div className="kg-topic-heading"><h2><span className="kg-skeleton">Chủ đề tuần</span><span className="kg-icon kg-skeleton" /></h2></div>
               </div>
               <div className="kg-week-nav">
                 <span className="kg-icon kg-skeleton" /><span className="kg-skeleton">00/00 – 00/00</span><span className="kg-icon kg-skeleton" />
@@ -197,9 +197,11 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
   const [draft, setDraft] = useState<string>();
 
   if (draft === undefined) return <div className="kg-topic-heading">
-    <h2>{topic}</h2>
-    <button type="button" className="kg-icon" disabled={disabled} aria-label="Chỉnh chủ đề tuần"
-      title="Chỉnh chủ đề tuần" onClick={() => setDraft(topic)}><Pencil size={15} /></button>
+    <h2>
+      {topic}{'\u2060'}
+      <button type="button" className="kg-icon" disabled={disabled} aria-label="Chỉnh chủ đề tuần"
+        title="Chỉnh chủ đề tuần" onClick={() => setDraft(topic)}><Pencil size={15} /></button>
+    </h2>
   </div>;
 
   const title = draft.trim();
