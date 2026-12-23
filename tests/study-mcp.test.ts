@@ -4,7 +4,7 @@ import { handleStudyMcp } from "../src/lib/study-mcp";
 import { initialPlan } from "../src/lib/study-roadmap";
 import { applyStudyChanges, createStudyChanges } from "../src/lib/study-changes";
 import { makeMemory, memoryText } from "../src/lib/learning-memory";
-import { addDays, todayInVietnam } from "../src/lib/study-plan";
+import { addDays, changeRest, todayInVietnam } from "../src/lib/study-plan";
 
 test("Keep Going stateless MCP tools", async () => {
   const id = "11223344-1234-4123-8123-123456789abc";
@@ -22,7 +22,7 @@ test("Keep Going stateless MCP tools", async () => {
       list: async () => [summary],
       find: async key => key === id ? { data, version, name: summary.name } : null,
       patch: async (key, expected, changes) => {
-        const next = applyStudyChanges(data, changes);
+        const next = "rest" in changes ? changeRest(data, changes.rest, today) : applyStudyChanges(data, changes);
         if (!next || key !== id || expected !== version) return { error: "invalid patch" };
         data = next;
         return { version: ++version };
@@ -34,8 +34,8 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {},
     clientInfo: { name: "test", version: "1" } })).serverInfo.name, "keep-going");
   const tools = (await rpc("tools/list")).tools;
-  assert.equal(tools.length, 15);
-  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 7);
+  assert.equal(tools.length, 18);
+  assert.equal(tools.filter((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint).length, 8);
   async function call(name: string, args: object = { id }) {
     const result = await rpc("tools/call", { name, arguments: args });
     assert.ok(!result.isError, result.content[0].text);
@@ -97,6 +97,40 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(last.nextDue, null);
   assert.equal((await call("get_due_reviews")).total, 0);
   assert.equal((await call("get_learning_memory")).memory, "");
+
+  await reject("request_rest_day", { date: today });
+  const task = { ...data.tasks[0], date: today, done: false };
+  data.tasks = [task, { ...task, id: "skip", onRest: "skip" }, { ...task, id: "fixed", onRest: "fixed" }];
+  await reject("request_rest_day", { date: today, confirmed: false });
+  await reject("request_rest_day", { date: today, version: version - 1 });
+  await reject("request_rest_day", { date: addDays(today, -2) });
+  await reject("request_rest_day", { date: today, reason: "x".repeat(161) });
+  const preview = (await call("get_rest_days")).days[0];
+  assert.equal(preview.canRequest, true);
+  assert.equal(preview.changes[0].to, addDays(today, 1));
+  assert.equal(data.tasks[0].date, today);
+  const savedRest = await call("request_rest_day", { ...target(), date: today, reason: "  Family  " });
+  assert.equal(savedRest.rest.remaining, 2);
+  assert.equal(data.tasks[0].date, addDays(today, 1));
+  assert.deepEqual((await call("get_rest_days")).history, [{ date: today, reason: "Family" }]);
+  const tasks = await call("get_today_tasks");
+  assert.equal(tasks.rest.isRestDay, true);
+  assert.equal(tasks.tasks.length, 1);
+  assert.equal(tasks.tasks[0].id, "fixed");
+  const resting = await call("get_learning_context");
+  assert.deepEqual(resting.rest, tasks.rest);
+  assert.deepEqual(resting.todayTasks, tasks.tasks);
+  await reject("request_rest_day", { date: today });
+  await reject("cancel_rest_day", { date: today, confirmed: false });
+  const cancelled = await call("cancel_rest_day", { ...target(), date: today });
+  assert.equal(cancelled.rest.remaining, 3);
+  assert.equal(data.tasks[0].date, today);
+  assert.equal((await call("get_today_tasks")).rest.isRestDay, false);
+  await reject("cancel_rest_day", { date: today });
+  const yesterday = addDays(today, -1);
+  await call("request_rest_day", { ...target(), date: yesterday });
+  assert.equal((await call("get_rest_days")).days[1].canCancel, true);
+  await call("cancel_rest_day", { ...target(), date: yesterday });
   const memory = makeMemory("Java", "web");
   data = applyStudyChanges(data, createStudyChanges(data, { ...data, memory }))!;
   assert.equal(data.memory?.source, "web");
