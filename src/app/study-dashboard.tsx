@@ -858,10 +858,8 @@ function RestControl({ plan, day, today, disabled, submit }: {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const rest = plan.restDays?.[day];
-  const editable = day === today || day === addDays(today, -1);
-  if (!editable && !rest) return null;
   const left = remainingRest(plan.restDays, day);
-  const preview = editable && changeRest(plan, { day, reason: rest ? null : "" }, today);
+  const preview = changeRest(plan, { day, reason: rest ? null : "" }, today);
   const pending = plan.tasks.filter(t => !t.done && t.date === day);
   if (!rest && !preview) return null;
   const label = rest ? "Hủy nghỉ" : day === today ? "Nghỉ hôm nay" : "Nghỉ";

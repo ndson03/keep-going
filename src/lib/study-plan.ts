@@ -270,10 +270,14 @@ function validRestDays(value: unknown) {
     && !(value[addDays(day, -1)] && value[addDays(day, -2)]));
 }
 
+export function restWindow(today: string) {
+  return [today, addDays(today, -1), addDays(today, -2)];
+}
+
 export function changeRest(plan: Plan, action: unknown, today: string): Plan | null {
   if (!isRecord(action)) return null;
   const { day, reason } = action;
-  if (!isDate(day) || day < addDays(today, -1) || day > today) return null;
+  if (!isDate(day) || !restWindow(today).includes(day)) return null;
   const restDays = { ...plan.restDays };
   const existing = restDays[day];
   if (reason === null) {

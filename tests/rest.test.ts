@@ -33,14 +33,24 @@ test("monthly cap and date window", () => {
     data = changeRest(data, { day: date, reason: "" }, date)!;
   }
   assert.equal(changeRest(data, { day, reason: "" }, day), null);
-  assert.equal(changeRest(plan, { day, reason: "" }, "2027-01-02"), null);
+  assert.equal(changeRest(plan, { day, reason: "" }, "2027-01-03"), null);
   assert.equal(changeRest(plan, { day: today, reason: "" }, day), null);
 });
 
 test("a completed task prevents rest today and retroactive rest", () => {
   const completed = { ...plan.tasks[0], id: "extra", done: true };
   const data = { ...plan, tasks: [...plan.tasks, completed] };
-  for (const now of [day, today]) {
+  for (const now of [day, today, "2027-01-02"]) {
     assert.equal(changeRest(data, { day, reason: "" }, now), null);
   }
+});
+
+test("an empty day two days ago can be marked as rest and restored", () => {
+  const data = { tasks: [], logs: {} };
+  const action = { day: "2026-12-22", reason: "" };
+  const rested = changeRest(data, action, "2026-12-24")!;
+  assert.ok(rested.restDays?.[action.day]);
+  const cancel = { ...action, reason: null };
+  assert.equal(changeRest(rested, cancel, "2026-12-25"), null);
+  assert.equal(remainingRest(changeRest(rested, cancel, "2026-12-24")!.restDays, action.day), 3);
 });

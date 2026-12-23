@@ -103,7 +103,7 @@ test("Keep Going stateless MCP tools", async () => {
   data.tasks = [task, { ...task, id: "skip", onRest: "skip" }, { ...task, id: "fixed", onRest: "fixed" }];
   await reject("request_rest_day", { date: today, confirmed: false });
   await reject("request_rest_day", { date: today, version: version - 1 });
-  await reject("request_rest_day", { date: addDays(today, -2) });
+  await reject("request_rest_day", { date: addDays(today, -3) });
   await reject("request_rest_day", { date: today, reason: "x".repeat(161) });
   const preview = (await call("get_rest_days")).days[0];
   assert.equal(preview.canRequest, true);
@@ -127,6 +127,10 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(data.tasks[0].date, today);
   assert.equal((await call("get_today_tasks")).rest.isRestDay, false);
   await reject("cancel_rest_day", { date: today });
+  const oldest = addDays(today, -2);
+  await call("request_rest_day", { ...target(), date: oldest });
+  assert.equal((await call("get_rest_days")).days[2].canCancel, true);
+  await call("cancel_rest_day", { ...target(), date: oldest });
   const yesterday = addDays(today, -1);
   await call("request_rest_day", { ...target(), date: yesterday });
   assert.equal((await call("get_rest_days")).days[1].canCancel, true);
