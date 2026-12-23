@@ -435,6 +435,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       ?? (hasRoadmap ? roadmap[weekIndex]?.[0] ?? "Tiếp tục hành trình" : "Chủ đề tuần");
   const rests = snapshot?.data.restDays ?? {};
   const resting = rests[date];
+  const countedTasks = resting ? dayTasks.filter(task => task.done || task.onRest === "fixed") : dayTasks;
   const past = tasks.filter((task) => !task.done && (!rests[task.date] || task.onRest === "fixed") && task.date < today).sort((a, b) => a.date.localeCompare(b.date));
   const thisWeek = tasks.filter((task) => task.date >= week && task.date <= endOfWeek);
   const weekDone = thisWeek.filter((task) => task.done).length;
@@ -697,7 +698,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
               <RestControl key={id + date} plan={snapshot.data} day={date} today={today} disabled={scheduleLocked}
                 submit={reason => save(snapshot.data, reason === null ? "Đã hoàn lượt nghỉ." : "Đã lưu ngày nghỉ.", { day: date, reason })} />
             </div>
-            <DayTotals tasks={resting ? dayTasks.filter(task => task.done || task.onRest === "fixed") : dayTasks} />
+            {(!resting || countedTasks.length > 0) && <DayTotals tasks={countedTasks} />}
           </div>
           {canSchedule && !resting && <button className="kg-secondary" disabled={scheduleLocked || !taskTypes.length} onClick={() => {
             const type = typeById.get("home") ?? taskTypes[0];
@@ -705,7 +706,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           }}><Plus size={16} /> Thêm việc</button>}
         </div>
         <div className="kg-tasks">
-          {!dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt lịch để lên lịch." : "Ngày này chưa có công việc."}</p>}
+          {!resting && !dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt lịch để lên lịch." : "Ngày này chưa có công việc."}</p>}
           {dayTasks.map((task) => (
             <div key={task.id} className="kg-task-card">
               <div className={task.done ? "kg-task done" : "kg-task"}>
