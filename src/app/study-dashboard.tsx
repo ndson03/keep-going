@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
-  ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
+  ArrowLeftRight, ArrowUpRight, Building2, CalendarDays, ChevronLeft, ChevronRight, House,
   Flame, ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -32,6 +32,30 @@ const planUpdatedDate = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Ch
 const calendarDay = (day: string) => day < PLAN_DAY ? PLAN_DAY : day > LAST_PLAN_DAY ? LAST_PLAN_DAY : day;
 const timeLabel = (minutes: number) => minutes < 60 ? `${minutes} phút`
   : `${Math.floor(minutes / 60)} giờ${minutes % 60 ? ` ${minutes % 60} phút` : ""}`;
+function compactTime(minutes: number) {
+  if (minutes < 60) return `${minutes}p`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)}h${rest ? String(rest).padStart(2, "0") : ""}`;
+}
+
+function DayTotals({ tasks }: { tasks: Task[] }) {
+  const total = tasks.reduce((sum, task) => sum + task.minutes, 0);
+  const locations = [
+    { id: "work", name: "Công ty", Icon: Building2 },
+    { id: "home", name: "Ở nhà", Icon: House },
+  ];
+  return <div className="kg-day-totals">
+    <span>{tasks.length} việc{total > 0 && ` · ${compactTime(total)}`}</span>
+    {locations.map(({ id, name, Icon }) => {
+      const minutes = tasks.reduce((sum, task) => task.slot === id ? sum + task.minutes : sum, 0);
+      if (!minutes) return null;
+      return <span key={id} title={name + " · " + timeLabel(minutes)}>
+        · <Icon size={15} aria-hidden="true" /><span className="sr-only">{name} </span>{compactTime(minutes)}
+      </span>;
+    })}
+  </div>;
+}
+
 type Draft = Omit<Task, "done">;
 type Deletion = { type: "task"; id: string; title: string } | { type: "log"; day: string };
 type PlanRequest = { id: string } | { name: string };
@@ -668,7 +692,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
               <RestControl key={id + date} plan={snapshot.data} day={date} today={today} disabled={scheduleLocked}
                 submit={reason => save(snapshot.data, reason === null ? "Đã hoàn lượt nghỉ." : "Đã lưu ngày nghỉ.", { day: date, reason })} />
             </div>
-            <span>{dayTasks.length} việc</span>
+            <DayTotals tasks={resting ? dayTasks.filter(task => task.done || task.onRest === "fixed") : dayTasks} />
           </div>
           {canSchedule && !resting && <button className="kg-secondary" disabled={scheduleLocked || !taskTypes.length} onClick={() => {
             const type = typeById.get("home") ?? taskTypes[0];
