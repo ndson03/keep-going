@@ -131,11 +131,6 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
       setEditor(undefined);
       setReview(undefined);
     }
-    else {
-      const message = "Chưa lưu được lịch. Bản JSON vẫn ở đây để bạn sao chép hoặc thử lại.";
-      setError(message);
-      toast.error(message);
-    }
   }
 
   return <>

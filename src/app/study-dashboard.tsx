@@ -376,7 +376,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     setSwitching(true);
   }
 
-  async function save(data: Plan, message: string, rest?: { day: string; reason: string | null }) {
+  async function save(data: Plan, rest?: { day: string; reason: string | null }) {
     if (!snapshot || busy.current || conflict) return false;
     busy.current = true;
     setSaving(true);
@@ -396,7 +396,6 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       setSnapshot({ data: body.data, version: body.version });
       setNoticeIsError(false);
       setNotice("");
-      if (message) toast.success(message, { duration: 3500 });
       return true;
     } catch (error) {
       setNoticeIsError(true);
@@ -462,7 +461,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       done: current?.done ?? false,
     };
     const next = current ? tasks.map((item) => item.id === task.id ? task : item) : [...tasks, task];
-    if (await save({ ...snapshot.data, tasks: next }, "Đã lưu công việc.")) {
+    if (await save({ ...snapshot.data, tasks: next })) {
       setDate(task.date);
       setDraft(undefined);
     }
@@ -478,7 +477,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     setDeleteFailed(false);
     if (deletion.type === "task") {
       const next = tasks.filter((task) => task.id !== deletion.id);
-      if (!await save({ ...snapshot.data, tasks: next }, "Đã xóa công việc.")) {
+      if (!await save({ ...snapshot.data, tasks: next })) {
         setDeleteFailed(true);
         return;
       }
@@ -492,7 +491,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       }
       const logs = { ...checkIns };
       delete logs[deletion.day];
-      if (!await save({ ...snapshot.data, logs, dailyLog: null }, "Đã xóa check-in.")) {
+      if (!await save({ ...snapshot.data, logs, dailyLog: null })) {
         setDeleteFailed(true);
         return;
       }
@@ -567,10 +566,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   </Dialog>;
   const memoryControl = <StudyMemory key={"memory-" + id} memory={snapshot.data.memory}
     name={activePlan ? planLabel(activePlan) : "hiện tại"} disabled={loading || saving} conflict={conflict} onReload={load}
-    onSave={text => save({ ...snapshot.data, memory: makeMemory(text, "web") }, "Đã lưu Memory.")} />;
+    onSave={text => save({ ...snapshot.data, memory: makeMemory(text, "web") })} />;
   const settingsControl = <StudySettingsDialog key={id} settings={settings} usedTypeIds={new Set(tasks.map(task => task.slot))}
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
-    onSave={updated => save({ ...snapshot.data, settings: updated }, "Đã lưu cài đặt lịch.")} />;
+    onSave={updated => save({ ...snapshot.data, settings: updated })} />;
   const streak = studyStreak(tasks, today, rests);
   const streakState = streak.completedToday ? "active" : streak.count > 0 ? "pending" : "idle";
   const streakTitle = rests[today] ? "Ngày nghỉ · Giữ chuỗi " + streak.count + " ngày" : streak.count > 0 && !streak.completedToday
@@ -653,13 +652,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
 
   function setTaskDone(id: string, done: boolean) {
     if (!snapshot || scheduleLocked || tasks.find(t => t.id === id)?.date !== todayInVietnam()) return;
-    void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) },
-      done ? "Đã đánh dấu hoàn thành." : "Đã mở lại công việc.");
+    void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) });
   }
 
-  function updateReview(day: string, review: ReturnType<typeof reviewFor>, message: string) {
+  function updateReview(day: string, review: ReturnType<typeof reviewFor>) {
     if (!snapshot) return;
-    void save({ ...snapshot.data, reviews: { ...snapshot.data.reviews, [day]: review } }, message);
+    void save({ ...snapshot.data, reviews: { ...snapshot.data.reviews, [day]: review } });
   }
 
   const schedule = snapshot && (
@@ -673,7 +671,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
               onSave={(title) => save({
                 ...snapshot.data,
                 weekTopics: { ...snapshot.data.weekTopics, [week]: title },
-              }, "Đã lưu chủ đề tuần.")} />
+              })} />
           </div>
           <div className="kg-week-nav">
             <button className="kg-icon" aria-label="Tuần trước" disabled={journalEditing || week <= weekStart(PLAN_DAY)} onClick={() => chooseDate(addDays(week, -7))}><ChevronLeft size={17} /></button>
@@ -696,7 +694,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             <div className="kg-day-heading">
               <h3>{date === today ? "Hôm nay" : dateShort(date)}</h3>
               <RestControl key={id + date} plan={snapshot.data} day={date} today={today} disabled={scheduleLocked}
-                submit={reason => save(snapshot.data, reason === null ? "Đã hoàn lượt nghỉ." : "Đã lưu ngày nghỉ.", { day: date, reason })} />
+                submit={reason => save(snapshot.data, { day: date, reason })} />
             </div>
             {(!resting || countedTasks.length > 0) && <DayTotals tasks={countedTasks} />}
           </div>
@@ -723,8 +721,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
         {(dayTasks.some(task => task.done) || snapshot.data.reviews?.[date]) && (
           snapshot.data.reviews?.[date]?.completed ? <span className="kg-review-skip">Đã hoàn tất chu kỳ ôn tập</span> : <label className="kg-review-skip">
             <input type="checkbox" disabled={scheduleLocked} checked={!!snapshot.data.reviews?.[date]?.skipped}
-              onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked },
-                e.target.checked ? "Đã tắt ôn tập cho ngày này." : "Đã bật lại ôn tập.")} />
+              onChange={e => updateReview(date, { ...reviewFor(snapshot.data, date), skipped: e.target.checked })} />
             Không cần ôn lại nội dung ngày này
           </label>
         )}
@@ -755,7 +752,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
       onDelete={(day) => requestDelete({ type: "log", day })}
       onSave={(day, log) => save({
         ...snapshot.data, logs: { ...checkIns, [day]: log }, dailyLog: null,
-      }, "Đã lưu check-in.")} />
+      })} />
   );
 
   return (

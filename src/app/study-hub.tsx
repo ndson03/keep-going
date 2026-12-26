@@ -12,7 +12,7 @@ type Props = {
   disabled: boolean;
   openDay: (day: string) => void;
   setTaskDone: (id: string, done: boolean) => void;
-  update: (day: string, review: DayReview, message: string) => void;
+  update: (day: string, review: DayReview) => void;
 };
 
 export function StudyHub(props: Props) {
@@ -34,8 +34,7 @@ export function StudyHub(props: Props) {
     const review = reviewFor(plan, date);
     return <button className="kg-quiet" disabled={disabled}
       aria-label={(review.skipped ? "Bật lại" : "Không cần ôn lại") + " ngày " + short(date)}
-      onClick={() => update(date, { ...review, skipped: !review.skipped },
-        review.skipped ? "Đã bật lại ôn tập." : "Đã tắt ôn tập cho ngày này.")}>
+      onClick={() => update(date, { ...review, skipped: !review.skipped })}>
       {review.skipped ? "Bật lại" : "Không cần ôn lại"}
     </button>;
   }
@@ -111,8 +110,7 @@ export function StudyHub(props: Props) {
         <h3>Bạn nhớ được bao nhiêu?</h3>
         <div className="kg-ratings">{ratings.map((label, rating) => {
           const review = nextReview(current.level, today, rating);
-          return <button key={label} disabled={disabled} onClick={() => update(current.date, review,
-            review.completed ? "Đã hoàn tất chu kỳ ôn tập." : "Lần ôn tiếp theo vào " + short(review.due))}>
+          return <button key={label} disabled={disabled} onClick={() => update(current.date, review)}>
             {label}<small>{review.completed ? "Kết thúc chu kỳ" : "Ôn lại " + short(review.due).slice(0,5)}</small>
           </button>;
         })}</div>
@@ -126,7 +124,7 @@ export function StudyHub(props: Props) {
         {completed.map(day => <div key={day.date} className="kg-hub-row">
           <span>Ngày {short(day.date)}</span>
           <button className="kg-quiet" disabled={disabled} onClick={() =>
-            update(day.date, { level: 0, due: today }, "Đã thêm lại vào danh sách ôn hôm nay.")}>Ôn lại từ đầu</button>
+            update(day.date, { level: 0, due: today })}>Ôn lại từ đầu</button>
         </div>)}
       </details>}
       {skipped.length > 0 && <details>
