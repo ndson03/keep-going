@@ -262,9 +262,9 @@ html:has(.kg) {
 .kg-overdue-list .kg-secondary { flex-shrink: 0; }
 .kg-schedule-footer { border-top: 1px solid var(--kg-line); padding-top: 9px; flex-wrap: wrap; }
 .kg input[type=date] { max-width: 100%; }
-.kg-schedule-navigation, .kg-schedule-date { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kg-schedule-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kg-schedule-navigation :is(.kg-secondary, input) { min-height: 34px; }
-.kg-schedule-navigation .kg-secondary { padding-block: 6px; }
+.kg-schedule-navigation .kg-secondary { padding: 6px 9px; gap: 5px; }
 .kg-schedule-footer input { padding-inline: 6px; border: 1px solid var(--kg-line); border-radius: 8px; background: var(--kg-bg); }
 .kg-schedule-date-placeholder { width: 8rem; height: 34px; }
 .kg-empty { color: var(--kg-muted); padding: 12px 0; font-size: 14px; }

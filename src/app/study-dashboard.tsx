@@ -210,10 +210,8 @@ function StudyLoading({ view }: { view: StudyView }) {
             </div>
             <div className="kg-schedule-footer">
               <div className="kg-schedule-navigation">
-                <div className="kg-schedule-date">
-                  <span className="kg-skeleton">Đi tới ngày</span><span className="kg-skeleton kg-schedule-date-placeholder" />
-                </div>
-                <span className="kg-secondary kg-skeleton"><CalendarDays size={16} /> Về hôm nay</span>
+                <span className="kg-secondary kg-skeleton"><CalendarDays size={15} /> Hôm nay</span>
+                <span className="kg-skeleton kg-schedule-date-placeholder" />
               </div>
             </div>
           </div>
@@ -811,10 +809,10 @@ export function StudyDashboard() {
         )}
         <div className="kg-schedule-footer">
           <div className="kg-schedule-navigation">
-            <label className="kg-schedule-date">Đi tới ngày <input type="date" min={PLAN_DAY} max={LAST_PLAN_DAY} value={date} disabled={journalEditing} onChange={(event) => chooseDate(event.target.value)} /></label>
-            <button type="button" className="kg-secondary" disabled={journalEditing} onClick={() => chooseDate(today)}>
-              <CalendarDays size={16} aria-hidden="true" /> Về hôm nay
+            <button type="button" className="kg-secondary" title="Về hôm nay" aria-label="Về hôm nay" disabled={journalEditing} onClick={() => chooseDate(today)}>
+              <CalendarDays size={15} aria-hidden="true" /> Hôm nay
             </button>
+            <input type="date" aria-label="Đi tới ngày" min={PLAN_DAY} max={LAST_PLAN_DAY} value={date} disabled={journalEditing} onChange={(event) => chooseDate(event.target.value)} />
           </div>
           {past.length > 0 && <button type="button" className="kg-quiet" onClick={() => setShowOverdue(!showOverdue)}
             aria-expanded={showOverdue}>Việc chưa xong từ ngày trước ({past.length}) <ChevronRight size={14} /></button>}
