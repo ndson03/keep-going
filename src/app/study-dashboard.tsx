@@ -585,23 +585,25 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   </div>;
 
   if (overview) {
-    const visibleTasks = tasks.filter(task => task.date >= upcomingDate && task.date <= LAST_PLAN_DAY);
     const byDay = new Map<string, Task[]>();
-    let last = "";
-    for (const task of visibleTasks) {
+    for (const task of tasks) {
       const group = byDay.get(task.date) ?? [];
       group.push(task);
       byDay.set(task.date, group);
-      if (task.date > last) last = task.date;
     }
+    const dates = [...byDay.keys(), ...Object.keys(rests), ...Object.keys(checkIns),
+      ...Object.keys(snapshot.data.weekTopics ?? {})].filter(day => day >= PLAN_DAY && day <= LAST_PLAN_DAY);
+    const current = calendarDay(today);
+    const first = dates.reduce((min, day) => day < min ? day : min, current);
+    const last = dates.reduce((max, day) => day > max ? day : max, current);
     const weeks: string[] = [];
-    for (let start = weekStart(upcomingDate); start <= last; start = addDays(start, 7)) weeks.push(start);
+    for (let start = weekStart(first); start <= last; start = addDays(start, 7)) weeks.push(start);
     return <main className="kg"><div className="kg-body kg-stack">
       <section className="kg-hero kg-christmas kg-overview-hero" aria-labelledby="kg-overview-title">
         <ChristmasDecoration />
         <div>
           <h1 id="kg-overview-title">Tổng quan lộ trình</h1>
-          {last && <p>{dateFull(upcomingDate)} – {dateFull(last)} · {weeks.length} tuần</p>}
+          {last && <p>{dateFull(first)} – {dateFull(last)} · {weeks.length} tuần</p>}
           {planHeader}
           {snapshot && <div className="kg-hero-actions">
             <Link className="kg-secondary" href="/"><CalendarDays size={16} /> Lịch theo ngày</Link>
@@ -613,10 +615,9 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           </div>}
         </div>
       </section>
-      {snapshot && !last && <p className="kg-empty">Không có công việc nào sắp tới.</p>}
       {snapshot && <div className="kg-overview-weeks">{weeks.map((start, index) => {
         const end = addDays(start, 6);
-        const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(day => day >= upcomingDate && day <= last);
+        const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(day => day >= first && day <= last);
         const roadmapIndex = Math.round((+new Date(start) - +new Date(weekStart(START))) / 604800000);
         const items = days.filter(day => !rests[day]).flatMap(day => byDay.get(day) ?? []);
         const done = items.filter(task => task.done).length;
@@ -637,7 +638,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
             const entries = byDay.get(day) ?? [];
             return <section className="kg-overview-day" key={day}>
               <Link href={`/?day=${day}`} aria-current={day === today ? "date" : undefined}>
-                <span>{dateShort(day)}{day === today && " · Hôm nay"}</span><ArrowUpRight size={15} aria-hidden="true" />
+                <span>{dateShort(day)}{day === today && " · Hôm nay"}{rests[day] && " · Ngày nghỉ"}{checkIns[day] && " · Có nhật ký"}</span><ArrowUpRight size={15} aria-hidden="true" />
               </Link>
               {entries.length ? <ul>{entries.map(task => <li className={task.done ? "done" : undefined} key={task.id}>
                 <span>{task.title}</span><small>{typeLabel(task.slot)} · {timeLabel(task.minutes)}{task.done && " · Đã xong"}</small>
