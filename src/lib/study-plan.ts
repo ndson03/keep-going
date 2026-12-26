@@ -266,12 +266,11 @@ function validRestDays(value: unknown) {
     isDate(day) && day >= PLAN_DAY && day <= LAST_PLAN_DAY && isRecord(entry)
     && typeof entry.reason === "string" && entry.reason.length <= 160
     && Array.isArray(entry.moved) && entry.moved.every(id => typeof id === "string")
-    && remainingRest(value as Plan["restDays"], day) >= 0
-    && !(value[addDays(day, -1)] && value[addDays(day, -2)]));
+    && remainingRest(value as Plan["restDays"], day) >= 0);
 }
 
 export function restWindow(today: string) {
-  return [today, addDays(today, -1), addDays(today, -2)];
+  return [today, addDays(today, -1), addDays(today, -2), addDays(today, -3)];
 }
 
 export function changeRest(plan: Plan, action: unknown, today: string): Plan | null {

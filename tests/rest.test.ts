@@ -21,19 +21,27 @@ test("retroactive rest, consecutive rest and cancellation", () => {
   const second = changeRest(first, { day: today, reason: "" }, today)!;
   assert.equal(second.tasks[0].date, "2027-01-02");
   assert.equal(studyStreak(second.tasks, today, second.restDays).count, 1);
-  assert.equal(changeRest(second, { day: "2027-01-02", reason: "" }, "2027-01-02"), null);
-  const cancelled = changeRest(second, { day, reason: null }, today)!;
-  assert.deepEqual(cancelled.tasks, plan.tasks);
-  assert.equal(remainingRest(cancelled.restDays, day), 3);
+  const third = changeRest(second, { day: "2027-01-02", reason: "" }, "2027-01-02")!;
+  assert.ok(isPlan(third));
+  assert.equal(third.tasks[0].date, "2027-01-03");
+  const restored = changeRest(second, { day, reason: null }, today)!;
+  assert.deepEqual(restored.tasks, plan.tasks);
+  assert.equal(remainingRest(restored.restDays, day), 3);
+  assert.equal(remainingRest(restored.restDays, today), 2);
+  const cancelled = changeRest(second, { day: today, reason: null }, today)!;
+  assert.deepEqual(cancelled, first);
+  assert.equal(remainingRest(cancelled.restDays, today), 3);
+  assert.equal(remainingRest(cancelled.restDays, day), 2);
 });
 
 test("monthly cap and date window", () => {
   let data: Plan = { tasks: [], logs: {} };
-  for (const date of ["2026-12-16", "2026-12-19", "2026-12-23"]) {
+  for (const date of ["2026-12-16", "2026-12-17", "2026-12-18"]) {
     data = changeRest(data, { day: date, reason: "" }, date)!;
+    assert.ok(isPlan(data));
   }
   assert.equal(changeRest(data, { day, reason: "" }, day), null);
-  assert.equal(changeRest(plan, { day, reason: "" }, "2027-01-03"), null);
+  assert.equal(changeRest(plan, { day, reason: "" }, "2027-01-04"), null);
   assert.equal(changeRest(plan, { day: today, reason: "" }, day), null);
 });
 
@@ -45,12 +53,12 @@ test("a completed task prevents rest today and retroactive rest", () => {
   }
 });
 
-test("an empty day two days ago can be marked as rest and restored", () => {
+test("retroactive rest can be cancelled through the third day after rest", () => {
   const data = { tasks: [], logs: {} };
   const action = { day: "2026-12-22", reason: "" };
-  const rested = changeRest(data, action, "2026-12-24")!;
+  const rested = changeRest(data, action, "2026-12-25")!;
   assert.ok(rested.restDays?.[action.day]);
   const cancel = { ...action, reason: null };
-  assert.equal(changeRest(rested, cancel, "2026-12-25"), null);
-  assert.equal(remainingRest(changeRest(rested, cancel, "2026-12-24")!.restDays, action.day), 3);
+  assert.equal(changeRest(rested, cancel, "2026-12-26"), null);
+  assert.equal(remainingRest(changeRest(rested, cancel, "2026-12-25")!.restDays, action.day), 3);
 });

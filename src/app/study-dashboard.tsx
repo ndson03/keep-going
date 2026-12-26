@@ -889,10 +889,10 @@ function RestControl({ plan, day, today, disabled, submit }: {
           </div>
         </header>
         <div className="kg-rest-summary">
-          <strong>{rest ? "Hoàn lại 1 lượt nghỉ" : "Giữ nguyên chuỗi học"}</strong>
+          {rest && <strong>Hoàn lại 1 lượt nghỉ</strong>}
           <DialogDescription>
             {rest ? "Các việc chưa xong được tự động dời sẽ trở về lịch cũ." :
-              "Dùng 1 lượt, còn " + (left - 1) + "/3 lượt nghỉ trong tháng " + Number(day.slice(5, 7)) + "."}
+              `${day.slice(0, 7) === today.slice(0, 7) ? "Tháng này" : "Tháng " + Number(day.slice(5, 7))} còn ${left} lượt nghỉ`}
           </DialogDescription>
         </div>
         <form className="kg-form" onSubmit={async e => {
