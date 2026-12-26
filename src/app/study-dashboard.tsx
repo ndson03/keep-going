@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useSelectedLayoutSegment } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -257,7 +258,9 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
   </form>;
 }
 
-export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
+export function StudyDashboard() {
+  const segment = useSelectedLayoutSegment();
+  const view: StudyView = segment === "review" || segment === "overview" ? segment : "daily";
   const overview = view === "overview";
   const [activePlan, setActivePlan] = useState<StudyPlanSummary>();
   const id = activePlan?.id ?? "";
@@ -286,6 +289,8 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
   const [deleteFailed, setDeleteFailed] = useState(false);
   const busy = useRef(false);
   const activeSelection = useRef("");
+  const refreshedAt = useRef(0);
+  const syncRequest = useRef<AbortController | null>(null);
   const listRequest = useRef<AbortController | null>(null);
 
   const loadPlans = useCallback(async (showError = false) => {
@@ -331,6 +336,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
       }
       rememberPlan(body.plan.id);
       activeSelection.current = body.plan.id;
+      refreshedAt.current = Date.now();
       setActivePlan(body.plan);
       setSnapshot({ data: body.data, version: body.version });
       setSwitching(false);
@@ -351,11 +357,24 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = todayInVietnam();
     setToday(current);
+    setDate(calendarDay(current));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (view !== "daily") {
+      setJournalView("compact");
+      setDraft(undefined);
+      setDeletion(undefined);
+      return;
+    }
     const chosen = new URLSearchParams(window.location.search).get("day");
-    setDate(calendarDay(isDate(chosen) ? chosen : current));
+    if (isDate(chosen)) setDate(calendarDay(chosen));
+  }, [view]);
+
+  useEffect(() => {
     const refreshDate = () => setToday(todayInVietnam());
     const timer = window.setInterval(refreshDate, 60_000);
     const savedPlan = rememberedPlan();
@@ -378,20 +397,31 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
 
   const syncLatestPlan = useCallback(async () => {
     if (!id || busy.current || document.visibilityState !== "visible") return;
+    syncRequest.current?.abort();
+    const controller = new AbortController();
+    syncRequest.current = controller;
     try {
       const response = await fetch("/api/study-plan", {
         cache: "no-store",
+        signal: controller.signal,
         headers: { "x-study-plan-id": id },
       });
       const body = await response.json();
       if (!response.ok || !isPlan(body.data) || !Number.isSafeInteger(body.version)) return;
-      if (activeSelection.current !== id || busy.current) return;
+      if (controller.signal.aborted || activeSelection.current !== id || busy.current) return;
+      refreshedAt.current = Date.now();
       setSnapshot(current => !current || body.version > current.version ? body : current);
       setConflict(false);
     } catch {
       // Keep the current plan visible if a background refresh cannot reach the server.
+    } finally {
+      if (syncRequest.current === controller) syncRequest.current = null;
     }
   }, [id]);
+
+  useEffect(() => {
+    if (Date.now() - refreshedAt.current > 15_000) void syncLatestPlan();
+  }, [view, syncLatestPlan]);
 
   useEffect(() => {
     if (!id) return;
@@ -399,6 +429,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
+      syncRequest.current?.abort();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
@@ -434,6 +465,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
         throw new Error("Máy chủ trả về dữ liệu lịch không hợp lệ.");
       }
       setSnapshot({ data: body.data, version: body.version });
+      refreshedAt.current = Date.now();
       setNoticeIsError(false);
       setNotice("");
       return true;
@@ -638,7 +670,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     const last = dates.reduce((max, day) => day > max ? day : max, current);
     const weeks: string[] = [];
     for (let start = weekStart(first); start <= last; start = addDays(start, 7)) weeks.push(start);
-    return <main className="kg">{header}<div className="kg-body kg-stack">
+    return <main className="kg">{header}<div key={view} className="kg-body kg-stack">
       <div className="kg-range">
         <span>{dateFull(first)} – {dateFull(last)} · {weeks.length} tuần</span>
         <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
@@ -794,9 +826,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
   return (
     <main className="kg">
       {header}
-      <div className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
-
-
+      <div key={view} className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
         {snapshot && <div className="kg-grid" data-journal-expanded={journalExpanded}>
           {journalExpanded ? [journal, schedule] : [schedule, journal]}
         </div>}

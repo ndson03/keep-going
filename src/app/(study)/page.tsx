@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { StudyDashboard } from "./study-dashboard";
-import "./study.css";
 
 export const metadata: Metadata = {
   title: "Keep Going",
@@ -8,5 +6,5 @@ export const metadata: Metadata = {
 };
 
 export default function KeepGoingPage() {
-  return <StudyDashboard />;
+  return null;
 }
