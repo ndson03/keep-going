@@ -63,10 +63,10 @@ export function StudySettingsDialog({ settings, usedTypeIds, disabled, saving, c
     } else if (!saving) setDraft(undefined);
   }}>
     <DialogTrigger asChild>
-      <button type="button" className="kg-secondary" disabled={disabled}><Settings2 size={16} /> Cài đặt lịch</button>
+      <button type="button" className="kg-secondary" title="Cài đặt" disabled={disabled}><Settings2 size={16} /> Cài đặt</button>
     </DialogTrigger>
     <DialogContent className="kg-edit-dialog" aria-describedby={undefined}>
-      <DialogTitle>Cài đặt lịch</DialogTitle>
+      <DialogTitle>Cài đặt</DialogTitle>
       {draft && <form className="kg-form" onSubmit={async event => {
         event.preventDefault();
         if (newType) addType();

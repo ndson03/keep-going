@@ -134,7 +134,7 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
   }
 
   return <>
-    <button type="button" className="kg-secondary" onClick={openEditor} disabled={disabled}><Braces size={16} /> Sửa lịch bằng JSON</button>
+    <button type="button" className="kg-secondary" onClick={openEditor} disabled={disabled} title="Sửa lịch bằng JSON"><Braces size={16} /> Sửa JSON</button>
     <Dialog open={!!editor} onOpenChange={open => { if (!open && !saving) setEditor(undefined); }}>
       <DialogContent className="kg-edit-dialog kg-json-dialog">
         <DialogTitle>Sửa lịch bằng JSON</DialogTitle>

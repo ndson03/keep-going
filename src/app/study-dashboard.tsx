@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
-  ArrowLeftRight, ArrowUpRight, Building2, CalendarDays, ChevronLeft, ChevronRight, House,
+  ArrowUpRight, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, House,
   Flame, ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -86,6 +86,20 @@ function planLabel(plan: StudyPlanSummary) {
   return plan.name ?? `Lịch ${plan.id.slice(0, 8).toUpperCase()}`;
 }
 
+
+type StudyView = "daily" | "overview";
+
+function StudyNavigation({ view }: { view: StudyView }) {
+  return <nav className="kg-view-tabs" aria-label="Chế độ xem lịch">
+    <Link href="/" aria-current={view === "daily" ? "page" : undefined}>
+      <CalendarDays size={16} aria-hidden="true" />Theo ngày
+    </Link>
+    <Link href="/overview" aria-current={view === "overview" ? "page" : undefined}>
+      <ListTree size={16} aria-hidden="true" />Lộ trình
+    </Link>
+  </nav>;
+}
+
 function ChristmasDecoration() {
   return <div className="kg-christmas-decoration" aria-hidden="true">
     <div className="kg-christmas-lights">
@@ -104,28 +118,27 @@ function ChristmasDecoration() {
   </div>;
 }
 
-function StudyLoading({ overview }: { overview: boolean }) {
+function StudyHeader({ view, plan, children, disabled = false }: {
+  view: StudyView; plan: React.ReactNode; children: React.ReactNode; disabled?: boolean;
+}) {
+  return <header className="kg-topbar">
+    <div className="kg-topbar-inner" inert={disabled}>
+      <h1>Keep Going<span>.</span></h1>
+      <StudyNavigation view={view} />
+      <div className="kg-tools">{children}</div>
+      <div className="kg-header-key">{plan}</div>
+    </div>
+  </header>;
+}
+
+function StudyLoading({ view }: { view: StudyView }) {
   return <main className="kg" aria-busy="true">
+    <StudyHeader view={view} disabled plan={<span className="kg-plan-switch kg-skeleton">Tên lịch</span>}>
+      <span className="kg-skeleton kg-tools-placeholder" />
+    </StudyHeader>
     <div className="kg-body kg-stack">
       <span className="sr-only" role="status">Đang tải lịch học</span>
-      <div className={`kg-hero kg-christmas${overview ? " kg-overview-hero" : ""}`} aria-hidden="true">
-        <ChristmasDecoration />
-        <div>
-          <h1><span className="kg-skeleton kg-skeleton-title" /></h1>
-          <p><span className="kg-skeleton kg-skeleton-subtitle" /></p>
-          <div className="kg-header-key">
-            <span className="kg-skeleton">Lịch</span>
-            <strong className="kg-skeleton">Tên lịch</strong>
-            <span className="kg-streak kg-skeleton"><Flame size={13} aria-hidden="true" /><span>00</span></span>
-          </div>
-          <div className="kg-hero-actions">
-            {(overview ? ["Lịch theo ngày", "Sửa lịch bằng JSON", "Đổi lịch", "Cài đặt lịch"]
-              : ["Tổng quan lộ trình", "Đổi lịch", "Cài đặt lịch"]).map(label =>
-              <span className="kg-secondary kg-skeleton" key={label}><span className="kg-skeleton-action-icon" />{label}</span>)}
-          </div>
-        </div>
-      </div>
-      {overview ? <div className="kg-overview-weeks" aria-hidden="true">
+      {view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
           <summary tabIndex={-1} className="kg-skeleton-summary">
             <div className="kg-overview-topic">
@@ -218,7 +231,8 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
   </form>;
 }
 
-export function StudyDashboard({ overview = false }: { overview?: boolean }) {
+export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
+  const overview = view === "overview";
   const [activePlan, setActivePlan] = useState<StudyPlanSummary>();
   const id = activePlan?.id ?? "";
   const [plans, setPlans] = useState<StudyPlanSummary[]>([]);
@@ -541,7 +555,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   </form>;
   const planAccess = creating ? createForm : planPicker;
 
-  if (initializing && !snapshot) return <StudyLoading overview={overview} />;
+  if (initializing && !snapshot) return <StudyLoading view={view} />;
   if (!snapshot) return <main className="kg">
     <div className="kg-body kg-access">
       <section className="kg-panel kg-christmas" aria-labelledby="kg-access-title">
@@ -554,9 +568,10 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
 
   const switchControl = <Dialog open={switching} onOpenChange={openSwitcher}>
     <DialogTrigger asChild>
-      <button type="button" className="kg-secondary" disabled={saving || loading || listLoading} aria-busy={listLoading}>
-        {listLoading ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <ArrowLeftRight size={16} />}
-        Đổi lịch
+      <button type="button" className="kg-plan-switch" title="Đổi lịch" disabled={saving || loading || listLoading} aria-busy={listLoading}>
+        {activePlan && <span className="sr-only">Đổi lịch, hiện tại là </span>}
+        <span>{activePlan ? planLabel(activePlan) : "Đổi lịch"}</span>
+        {listLoading ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
       </button>
     </DialogTrigger>
     <DialogContent className="kg-edit-dialog kg-switch-dialog" aria-describedby={undefined}>
@@ -575,14 +590,16 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
   const streakTitle = rests[today] ? "Ngày nghỉ · Giữ chuỗi " + streak.count + " ngày" : streak.count > 0 && !streak.completedToday
     ? `Chuỗi ${streak.count} ngày học liên tục (hôm nay chưa hoàn thành việc nào)`
     : `Chuỗi ${streak.count} ngày học liên tục`;
-  const planHeader = activePlan && <div className="kg-header-key">
-    <span>Lịch</span>
-    <strong>{planLabel(activePlan)}</strong>
+  const header = <StudyHeader view={view} disabled={view === "daily" && journalEditing} plan={<>
+    {switchControl}
     {snapshot && <span className="kg-streak" data-state={streakState} title={streakTitle} aria-label={streakTitle}>
       <Flame size={13} fill={streak.completedToday ? "currentColor" : "none"} aria-hidden="true" />
       <span>{streak.count}</span>
     </span>}
-  </div>;
+  </>}>
+    {memoryControl}
+    {settingsControl}
+  </StudyHeader>;
 
   if (overview) {
     const byDay = new Map<string, Task[]>();
@@ -598,23 +615,12 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
     const last = dates.reduce((max, day) => day > max ? day : max, current);
     const weeks: string[] = [];
     for (let start = weekStart(first); start <= last; start = addDays(start, 7)) weeks.push(start);
-    return <main className="kg"><div className="kg-body kg-stack">
-      <section className="kg-hero kg-christmas kg-overview-hero" aria-labelledby="kg-overview-title">
-        <ChristmasDecoration />
-        <div>
-          <h1 id="kg-overview-title">Tổng quan lộ trình</h1>
-          {last && <p>{dateFull(first)} – {dateFull(last)} · {weeks.length} tuần</p>}
-          {planHeader}
-          {snapshot && <div className="kg-hero-actions">
-            <Link className="kg-secondary" href="/"><CalendarDays size={16} /> Lịch theo ngày</Link>
-            <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
-              onSave={data => save(data, "Đã lưu lịch từ JSON.")} />
-            {switchControl}
-            {memoryControl}
-            {settingsControl}
-          </div>}
-        </div>
-      </section>
+    return <main className="kg">{header}<div className="kg-body kg-stack">
+      <div className="kg-range">
+        <span>{dateFull(first)} – {dateFull(last)} · {weeks.length} tuần</span>
+        <StudyJsonEditor plan={snapshot.data} version={snapshot.version} disabled={locked || !canReschedule} saving={saving}
+          onSave={data => save(data)} />
+      </div>
       {snapshot && <div className="kg-overview-weeks">{weeks.map((start, index) => {
         const end = addDays(start, 6);
         const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(day => day >= first && day <= last);
@@ -705,7 +711,7 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
           }}><Plus size={16} /> Thêm việc</button>}
         </div>
         <div className="kg-tasks">
-          {!resting && !dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt lịch để lên lịch." : "Ngày này chưa có công việc."}</p>}
+          {!resting && !dayTasks.length && <p className="kg-empty">{!taskTypes.length ? "Thêm loại công việc trong Cài đặt để lên lịch." : "Ngày này chưa có công việc."}</p>}
           {dayTasks.map((task) => (
             <div key={task.id} className="kg-task-card">
               <div className={task.done ? "kg-task done" : "kg-task"}>
@@ -758,21 +764,8 @@ export function StudyDashboard({ overview = false }: { overview?: boolean }) {
 
   return (
     <main className="kg">
+      {header}
       <div className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
-        <section className="kg-hero kg-christmas" aria-labelledby="kg-title">
-          <ChristmasDecoration />
-          <div>
-            <h1 id="kg-title">Keep Going<span>.</span></h1>
-            <p>How you do anything is how you do everything.</p>
-            {planHeader}
-            <div className="kg-hero-actions" inert={journalEditing}>
-              <Link className="kg-secondary" href="/overview"><ListTree size={16} /> Tổng quan lộ trình</Link>
-              {switchControl}
-              {memoryControl}
-              {settingsControl}
-            </div>
-          </div>
-        </section>
 
 
         {snapshot && !journalExpanded && <StudyHub key={id} plan={snapshot.data} today={today}

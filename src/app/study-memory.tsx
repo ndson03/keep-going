@@ -16,7 +16,7 @@ export function StudyMemory({ memory, name, disabled, conflict, onReload, onSave
     if (!disabled) { if (open) reset(); else setDraft(undefined); }
   }}>
     <DialogTrigger asChild>
-      <button type="button" className="kg-secondary" disabled={disabled}><Brain size={16} /> Memory</button>
+      <button type="button" className="kg-secondary" title="Memory" disabled={disabled}><Brain size={16} /> Memory</button>
     </DialogTrigger>
     <DialogContent className="kg-edit-dialog kg-memory">
       <DialogTitle>Memory</DialogTitle>
