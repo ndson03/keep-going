@@ -141,7 +141,9 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(applyStudyChanges(data, { memory: { ...memory, text: 123 } }), null);
   await reject("update_learning_memory", { memory: "Other", confirmed: false });
   await reject("update_learning_memory", { memory: "Other", version: 1 });
-  await reject("update_learning_memory", { memory: "x".repeat(16001) });
+  const longMemory = "## Java\n\n" + "**Spring**\n\n".repeat(2000);
+  await call("update_learning_memory", { ...target(), memory: longMemory });
+  assert.equal((await call("get_learning_memory")).memory, longMemory);
   await call("update_learning_memory", { ...target(), memory: "Spring" });
   const context = await call("get_learning_context", {});
   assert.equal(context.memory, "Spring");

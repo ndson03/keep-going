@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { randomUUID } from "node:crypto";
-import { makeMemory, memoryText, memoryLimit } from "./learning-memory";
+import { makeMemory, memoryText } from "./learning-memory";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { addDays, changeRest, restWindow, remainingRest, checkInsByDate, isDate, isPlan, isUuid, START,
@@ -275,7 +275,7 @@ function registerWrites(server: McpServer, store: Store, today: string) {
 
   server.registerTool("update_learning_memory", {
     ...write, description: "Đọc Memory trước, giữ các ghi nhớ còn phù hợp. Chỉ thay toàn bộ văn bản khi người học xác nhận. Chuỗi rỗng xóa nội dung.",
-    inputSchema: { ...target, memory: z.string().max(memoryLimit) },
+    inputSchema: { ...target, memory: z.string() },
   }, args => save(args, plan => args.memory === memoryText(plan.memory)
     ? "Memory không có thay đổi." : { memory: makeMemory(args.memory, "mcp") }));
 

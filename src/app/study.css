@@ -528,12 +528,10 @@ html:has(.kg) {
 .kg-edit-actions, .kg-confirm-actions, .kg-log-actions { border-top: 1px solid var(--kg-line); padding-top: 10px; }
 .kg-edit-actions, .kg-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
 .kg-edit-actions .kg-secondary { margin-right: auto; }
-.kg-edit-dialog.kg-memory { width: min(640px, 94vw); max-width: 94vw; gap: 8px; }
+.kg-edit-dialog.kg-memory { width: min(1120px, 96vw); max-width: 96vw; max-height: 94dvh; gap: 8px; }
 .kg-memory form { display: grid; gap: 14px; min-width: 0; }
-.kg-memory-field { display: grid; gap: 5px; font-size: 14px; font-weight: 600; min-width: 0; }
-.kg-memory-field span { display: flex; justify-content: space-between; }
-.kg-memory-field small { color: var(--kg-muted); font-weight: 400; }
-.kg-memory textarea { width: 100%; min-width: 0; background: var(--kg-card); border: 1px solid var(--kg-line); border-radius: 9px; padding: 9px; resize: vertical; font-size: 16px; font-weight: 400; }
+.kg-memory .kg-rich-note { max-height: 60dvh; overflow: auto; }
+.kg-memory .tiptap { min-height: 56dvh; min-width: 0; }
 
 .kg-confirm-description { color: var(--kg-muted); overflow-wrap: anywhere; }
 :is(.kg-edit-dialog, .kg-confirm-dialog) [data-slot=dialog-close][data-state=open] {

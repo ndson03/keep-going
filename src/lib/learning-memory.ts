@@ -4,16 +4,15 @@ type LegacyFields = Record<MemoryKey, string>;
 
 type Stamp = { updatedAt: string; source: "web" | "mcp" };
 export type LearningMemory = Stamp & ({ text: string } | LegacyFields);
-export const memoryLimit = 16000;
 
 export function isLearningMemory(value: unknown): value is LearningMemory {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if ((v.source !== "web" && v.source !== "mcp") || typeof v.updatedAt !== "string"
     || !Number.isFinite(Date.parse(v.updatedAt))) return false;
-  if ("text" in v) return Object.keys(v).length === 3 && typeof v.text === "string" && v.text.length <= memoryLimit;
+  if ("text" in v) return Object.keys(v).length === 3 && typeof v.text === "string";
   return Object.keys(v).length === memoryFields.length + 2
-    && memoryFields.every(k => typeof v[k] === "string" && v[k].length <= 2000);
+    && memoryFields.every(k => typeof v[k] === "string");
 }
 
 export function memoryText(memory?: LearningMemory) {

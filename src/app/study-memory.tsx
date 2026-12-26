@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { EditorContent } from "@tiptap/react";
+import { FormatToolbar, useMarkdownEditor } from "./study-journal";
 import { Brain } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { memoryLimit, memoryText, type LearningMemory } from "@/src/lib/learning-memory";
+import { memoryText, type LearningMemory } from "@/src/lib/learning-memory";
 
 export function StudyMemory({ memory, name, disabled, conflict, onReload, onSave }: {
   memory?: LearningMemory; name: string; disabled: boolean; conflict: boolean;
@@ -23,16 +25,17 @@ export function StudyMemory({ memory, name, disabled, conflict, onReload, onSave
       <DialogDescription>Lịch {name} · {memory
         ? (memory.source === "mcp" ? "MCP" : "Web") + " cập nhật " + new Date(memory.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
         : "Chưa có ghi nhớ"}</DialogDescription>
-      {draft && <form onSubmit={async event => {
+      {draft && <form onKeyDown={event => {
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.requestSubmit();
+        }
+      }} onSubmit={async event => {
         event.preventDefault();
         if (!stale && dirty && !disabled && await onSave(draft.text)) setDraft(undefined);
       }}>
-        <label className="kg-memory-field">
-          <span>Ghi nhớ cho gia sư <small>{draft.text.length}/{memoryLimit}</small></span>
-          <textarea rows={11} maxLength={memoryLimit} placeholder="Ví dụ: Mình đã biết JavaScript và đang học Java. Hãy giải thích bằng tiếng Việt, dùng ví dụ thực tế và hỏi từng câu."
-            value={draft.text} disabled={disabled}
-            onChange={e => setDraft({ ...draft, text: e.target.value })} />
-        </label>
+        <MemoryEditor key={draft.initial} initial={draft.initial} disabled={disabled}
+          onChange={text => setDraft({ ...draft, text })} />
         {stale && <p role="alert" className="kg-notice">Dữ liệu đã thay đổi. Sao chép phần bạn muốn giữ trước khi tải lại.
           <button type="button" className="kg-quiet" onClick={() => {
             if (conflict) { setDraft(undefined); onReload(); } else reset();
@@ -44,4 +47,14 @@ export function StudyMemory({ memory, name, disabled, conflict, onReload, onSave
       </form>}
     </DialogContent>
   </Dialog>;
+}
+
+function MemoryEditor({ initial, disabled, onChange }: {
+  initial: string; disabled: boolean; onChange: (text: string) => void;
+}) {
+  const editor = useMarkdownEditor({ content: initial, label: "Ghi nhớ cho gia sư", disabled, onChange });
+  return <div className="kg-journal-compose">
+    <FormatToolbar editor={editor} disabled={disabled} />
+    <EditorContent editor={editor} className="kg-markdown kg-rich-note" />
+  </div>;
 }

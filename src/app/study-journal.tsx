@@ -51,9 +51,28 @@ const editorExtensions = [
   TableKit.configure({ table: { renderWrapper: true } }),
   TaskList,
   TaskItem.configure({ nested: true }),
-  JournalImageExtension,
   Markdown.configure({ markedOptions: { breaks: true, gfm: true } }),
 ];
+
+const journalExtensions = [...editorExtensions, JournalImageExtension];
+
+export function useMarkdownEditor({ content, label, disabled, images = false, onChange }: {
+  content: string; label: string; disabled: boolean; images?: boolean; onChange: (text: string) => void;
+}) {
+  const editor = useEditor({
+    extensions: images ? journalExtensions : editorExtensions,
+    content,
+    contentType: "markdown",
+    immediatelyRender: false,
+    editable: !disabled,
+    editorProps: { attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true" } },
+    onUpdate: ({ editor }) => onChange(editor.getMarkdown()),
+  });
+
+  useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
+
+  return editor;
+}
 
 function keepTableLineBreaks() {
   return (root: Root) => {
@@ -211,17 +230,11 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
     setDraft(previous => ({ ...previous, ...change }));
   }
 
-  const editor = useEditor({
-    extensions: editorExtensions,
+  const editor = useMarkdownEditor({
     content: draft.body ?? fields.map(([field]) => draft[field].trim()).filter(Boolean).join("\n\n"),
-    contentType: "markdown",
-    immediatelyRender: false,
-    editable: !disabled,
-    editorProps: { attributes: { role: "textbox", "aria-label": "Nội dung check-in", "aria-multiline": "true" } },
-    onUpdate: ({ editor }) => update({ body: editor.getMarkdown() }),
+    label: "Nội dung check-in", disabled, images: true,
+    onChange: body => update({ body }),
   });
-
-  useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
 
   async function insertImages(files: File[]) {
     if (!files.length || !editor?.isEditable || addingImages.current) return;
@@ -331,11 +344,11 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
   </form>;
 }
 
-function FormatToolbar({ editor, disabled, processingImages, onChooseImages }: {
+export function FormatToolbar({ editor, disabled, processingImages, onChooseImages }: {
   editor: Editor | null;
   disabled: boolean;
-  processingImages: boolean;
-  onChooseImages: () => void;
+  processingImages?: boolean;
+  onChooseImages?: () => void;
 }) {
   const [editingLink, setEditingLink] = useState(false);
   const marks = useEditorState({
@@ -379,12 +392,12 @@ function FormatToolbar({ editor, disabled, processingImages, onChooseImages }: {
   ], [
     { name: "Chèn hoặc sửa liên kết", icon: Link2, pressed: marks?.link || editingLink, run: () => setEditingLink(open => !open) },
     { name: "Chèn bảng 3 × 3", icon: Table2, unavailable: !marks?.canInsertTable || marks?.inTable, run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-    { name: "Chèn ảnh", icon: ImagePlus, unavailable: processingImages, run: onChooseImages },
+    ...(onChooseImages ? [{ name: "Chèn ảnh", icon: ImagePlus, unavailable: processingImages, run: onChooseImages }] : []),
   ], [
     { name: "Hoàn tác", icon: Undo2, unavailable: !marks?.canUndo, run: () => editor?.chain().focus().undo().run() },
     { name: "Làm lại", icon: Redo2, unavailable: !marks?.canRedo, run: () => editor?.chain().focus().redo().run() },
   ]];
-  return <div className="kg-editor-toolbar" role="group" aria-label="Định dạng check-in">
+  return <div className="kg-editor-toolbar" role="group" aria-label={onChooseImages ? "Định dạng check-in" : "Định dạng Memory"}>
     <div>{groups.map((tools) => <div key={tools[0].name} className="kg-format-group">
       {tools.map(({ name, icon: Icon, pressed, unavailable, run }) => <button key={name} type="button"
         aria-label={name} aria-pressed={pressed}
