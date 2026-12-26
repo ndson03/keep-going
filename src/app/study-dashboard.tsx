@@ -5,7 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   ArrowUpRight, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, House,
-  ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
+  ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Repeat2, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
@@ -17,8 +17,8 @@ import {
 import { roadmap } from "@/src/lib/study-roadmap";
 import { StudyJournal, type JournalView } from "./study-journal";
 import { StudyJsonEditor } from "./study-json-editor";
-import { StudyHub } from "./study-hub";
-import { reviewFor } from "@/src/lib/study-review";
+import { StudyReview } from "./study-hub";
+import { reviewFor, studyDays } from "@/src/lib/study-review";
 import { StudySettingsDialog } from "./study-settings";
 import { StudyMemory } from "./study-memory";
 import { makeMemory } from "@/src/lib/learning-memory";
@@ -87,15 +87,19 @@ function planLabel(plan: StudyPlanSummary) {
 }
 
 
-type StudyView = "daily" | "overview";
+type StudyView = "daily" | "overview" | "review";
 
-function StudyNavigation({ view }: { view: StudyView }) {
+function StudyNavigation({ view, due }: { view: StudyView; due: number }) {
   return <nav className="kg-view-tabs" aria-label="Chế độ xem lịch">
     <Link href="/" aria-current={view === "daily" ? "page" : undefined}>
       <CalendarDays size={16} aria-hidden="true" />Theo ngày
     </Link>
     <Link href="/overview" aria-current={view === "overview" ? "page" : undefined}>
       <ListTree size={16} aria-hidden="true" />Lộ trình
+    </Link>
+    <Link href="/review" aria-current={view === "review" ? "page" : undefined}>
+      <Repeat2 size={16} aria-hidden="true" />Ôn tập
+      {due > 0 && <span className="kg-due-count" title="Số ngày đến hạn ôn">{due}</span>}
     </Link>
   </nav>;
 }
@@ -140,13 +144,13 @@ function StreakBadge({ count, completedToday, resting }: ReturnType<typeof study
   </span>;
 }
 
-function StudyHeader({ view, plan, children, disabled = false }: {
-  view: StudyView; plan: React.ReactNode; children: React.ReactNode; disabled?: boolean;
+function StudyHeader({ view, due = 0, plan, children, disabled = false }: {
+  view: StudyView; due?: number; plan: React.ReactNode; children: React.ReactNode; disabled?: boolean;
 }) {
   return <header className="kg-topbar">
     <div className="kg-topbar-inner" inert={disabled}>
       <h1>Keep Going<span>.</span></h1>
-      <StudyNavigation view={view} />
+      <StudyNavigation view={view} due={due} />
       <div className="kg-tools">{children}</div>
       <div className="kg-header-key">{plan}</div>
     </div>
@@ -160,7 +164,7 @@ function StudyLoading({ view }: { view: StudyView }) {
     </StudyHeader>
     <div className="kg-body kg-stack">
       <span className="sr-only" role="status">Đang tải lịch học</span>
-      {view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
+      {view === "review" ? <div className="kg-panel kg-skeleton" aria-hidden="true">Ôn tập</div> : view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
           <summary tabIndex={-1} className="kg-skeleton-summary">
             <div className="kg-overview-topic">
@@ -608,7 +612,9 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated })} />;
   const streak = studyStreak(tasks, today, rests);
-  const header = <StudyHeader view={view} disabled={view === "daily" && journalEditing} plan={<>
+  const reviewDays = studyDays(snapshot.data);
+  const due = reviewDays.filter(day => !day.completed && !day.skipped && day.due <= today);
+  const header = <StudyHeader view={view} due={due.length} disabled={view === "daily" && journalEditing} plan={<>
     {switchControl}
     <span className="kg-streak-slot">
       <StreakBadge key={id + today} {...streak} resting={!!rests[today]} />
@@ -683,6 +689,12 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     if (!snapshot) return;
     void save({ ...snapshot.data, reviews: { ...snapshot.data.reviews, [day]: review } });
   }
+
+  if (view === "review") return <main className="kg">
+    {header}
+    <StudyReview key={id} plan={snapshot.data} today={today} days={reviewDays} due={due}
+      disabled={scheduleLocked} update={updateReview} />
+  </main>;
 
   const schedule = snapshot && (
     <div className="kg-stack kg-schedule-column" key="schedule">
@@ -785,12 +797,6 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
       <div className="kg-body kg-stack" data-journal-expanded={journalExpanded}>
 
 
-        {snapshot && !journalExpanded && <StudyHub key={id} plan={snapshot.data} today={today}
-          disabled={scheduleLocked} openDay={day => {
-            chooseDate(day);
-            requestAnimationFrame(() => document.querySelector(".kg-schedule")?.scrollIntoView({ block: "start" }));
-          }}
-          setTaskDone={setTaskDone} update={updateReview} />}
         {snapshot && <div className="kg-grid" data-journal-expanded={journalExpanded}>
           {journalExpanded ? [journal, schedule] : [schedule, journal]}
         </div>}

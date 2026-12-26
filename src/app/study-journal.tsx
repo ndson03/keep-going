@@ -160,7 +160,7 @@ export function JournalEntry({ entry }: { entry: CheckIn }) {
   </div>;
 }
 
-function JournalPreview({ entry, expanded }: { entry: CheckIn; expanded: boolean }) {
+export function JournalPreview({ entry, expanded }: { entry: CheckIn; expanded: boolean }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   const scrollable = !expanded && overflowing;
