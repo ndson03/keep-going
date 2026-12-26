@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDelayedIndicator } from "./use-delayed-indicator";
 import toast from "react-hot-toast";
 import { ArrowRight, Braces, Check, Minus, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +24,7 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review>();
   const [showReview, setShowReview] = useState(false);
+  const showSaving = useDelayedIndicator(saving);
   const { taskTypes } = studySettings(plan);
   const typeCodes = studyTaskTypeCodes(taskTypes);
   const codeById = new Map(typeCodes.map(type => [type.id, type.code]));
@@ -225,7 +227,7 @@ export function StudyJsonEditor({ plan, version, disabled, saving, onSave }: {
             }}>Hủy</button>
             <button type="button" className="kg-primary" disabled={disabled || saving
               || !(review.taskChanges.length || review.topicChanges.length)} onClick={() => void apply()}>
-              {saving ? "Đang lưu…" : "Lưu"}
+              {showSaving ? "Đang lưu…" : "Lưu"}
             </button>
           </div>
         </>}

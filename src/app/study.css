@@ -57,6 +57,11 @@ html:has(.kg) {
 .kg-quiet:hover { color: var(--kg-cranberry); text-decoration: underline; }
 .kg-body { width: min(100%, 1160px); margin-inline: auto; padding: var(--kg-inset) var(--kg-inset) 48px; }
 .kg-topbar { background: var(--kg-card); border-bottom: 1px solid var(--kg-line); }
+@media (prefers-reduced-motion: no-preference) {
+  .kg:not(.kg-loading) > .kg-topbar + .kg-body { animation: kg-enter 150ms ease-out; }
+  .kg button:disabled { transition: opacity 100ms 200ms; }
+}
+@keyframes kg-enter { from { opacity: .55; } }
 .kg-topbar-inner {
   display: flex; align-items: center; gap: clamp(12px, 2vw, 32px);
   min-height: 68px; padding-inline: clamp(16px, 3vw, 60px);

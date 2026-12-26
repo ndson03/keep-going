@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useSelectedLayoutSegment } from "next/navigation";
+import { useDelayedIndicator } from "./use-delayed-indicator";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -159,11 +160,12 @@ function StudyHeader({ view, due = 0, plan, children, disabled = false }: {
 }
 
 function StudyLoading({ view }: { view: StudyView }) {
-  return <main className="kg" aria-busy="true">
-    <StudyHeader view={view} disabled plan={<span className="kg-plan-switch kg-skeleton">Tên lịch</span>}>
-      <span className="kg-skeleton kg-tools-placeholder" />
+  const visible = useDelayedIndicator(true);
+  return <main className="kg kg-loading" aria-busy="true">
+    <StudyHeader view={view} disabled plan={visible && <span className="kg-plan-switch kg-skeleton">Tên lịch</span>}>
+      {visible && <span className="kg-skeleton kg-tools-placeholder" />}
     </StudyHeader>
-    <div className="kg-body kg-stack">
+    {visible && <div className="kg-body kg-stack">
       <span className="sr-only" role="status">Đang tải lịch học</span>
       {view === "review" ? <div className="kg-panel kg-skeleton" aria-hidden="true">Ôn tập</div> : view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
@@ -224,7 +226,7 @@ function StudyLoading({ view }: { view: StudyView }) {
           </div>
         </div>
       </>}
-    </div>
+    </div>}
   </main>;
 }
 
@@ -235,6 +237,7 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
   onSave: (title: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState<string>();
+  const showSaving = useDelayedIndicator(saving);
 
   if (draft === undefined) return <div className="kg-topic-heading">
     <h2>
@@ -253,7 +256,7 @@ function WeekTopicEditor({ topic, disabled, saving, onSave }: {
   }}>
     <input autoFocus aria-label="Chủ đề tuần" maxLength={WEEK_TOPIC_LIMIT} value={draft}
       readOnly={saving} onChange={(event) => setDraft(event.target.value)} />
-    <button className="kg-primary" disabled={disabled || !title || title === topic}>{saving ? "Đang lưu…" : "Lưu"}</button>
+    <button className="kg-primary" disabled={disabled || !title || title === topic}>{showSaving ? "Đang lưu…" : "Lưu"}</button>
     <button type="button" className="kg-secondary" disabled={saving} onClick={() => setDraft(undefined)}>Hủy</button>
   </form>;
 }
@@ -277,6 +280,8 @@ export function StudyDashboard() {
   const [openingPlanId, setOpeningPlanId] = useState("");
   const [initializing, setInitializing] = useState(true);
   const [saving, setSaving] = useState(false);
+  const showLoading = useDelayedIndicator(loading || listLoading);
+  const showSaving = useDelayedIndicator(saving);
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeIsError, setNoticeIsError] = useState(false);
@@ -584,7 +589,7 @@ export function StudyDashboard() {
   }
 
   const planPicker = <div className="kg-plan-picker">
-    {listLoading ? <p className="kg-budget" role="status">Đang tải danh sách lịch…</p>
+    {listLoading ? <p className="kg-budget" role="status">{showLoading && "Đang tải danh sách lịch…"}</p>
       : listError ? <div className="kg-notice" role="alert">{listError} <button type="button" className="kg-quiet" onClick={() => void loadPlans()}>Thử lại</button></div>
         : plans.length ? <ul className="kg-plan-list" aria-label="Danh sách lịch">
           {plans.map(plan => <li key={plan.id}>
@@ -595,7 +600,7 @@ export function StudyDashboard() {
               <span className="kg-plan-name">{planLabel(plan)}</span>
               <span className="kg-plan-meta">
                 <time dateTime={plan.updatedAt}>{planUpdatedDate.format(new Date(plan.updatedAt))}</time>
-                {plan.id === openingPlanId && <LoaderCircle size={14} className="motion-safe:animate-spin" aria-hidden="true" />}
+                {showLoading && plan.id === openingPlanId && <LoaderCircle size={14} className="motion-safe:animate-spin" aria-hidden="true" />}
               </span>
             </button>
           </li>)}
@@ -617,7 +622,7 @@ export function StudyDashboard() {
       <div className="kg-confirm-actions">
         <button type="button" className="kg-secondary" disabled={loading} onClick={() => setCreating(false)}>Quay lại</button>
         <button className="kg-primary" disabled={loading || !planName.trim()} aria-busy={loading}>
-          {loading && <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />}
+          {loading && showLoading && <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />}
           Tạo lịch trống
         </button>
       </div>
@@ -887,7 +892,7 @@ export function StudyDashboard() {
                 onClick={() => requestDelete({ type: "task", id: draft.id, title: tasks.find((task) => task.id === draft.id)?.title ?? draft.title })}>
                 <Trash2 size={16} /> Xóa
               </button>}
-              <button className="kg-primary" disabled={locked || !draft.title.trim() || !draftValidDate || !typeById.has(draft.slot)}>{saving ? "Đang lưu…" : "Lưu công việc"}</button>
+              <button className="kg-primary" disabled={locked || !draft.title.trim() || !draftValidDate || !typeById.has(draft.slot)}>{showSaving ? "Đang lưu…" : "Lưu công việc"}</button>
             </div>
           </form>}
         </DialogContent>
@@ -901,7 +906,7 @@ export function StudyDashboard() {
           <div className="kg-confirm-actions">
             <button type="button" autoFocus className="kg-secondary" disabled={saving} onClick={() => setDeletion(undefined)}>Hủy</button>
             <button type="button" className="kg-primary kg-danger" disabled={locked} onClick={() => void confirmDelete()}>
-              <Trash2 size={16} /> {saving ? "Đang xóa…" : "Xóa"}
+              <Trash2 size={16} /> {showSaving ? "Đang xóa…" : "Xóa"}
             </button>
           </div>
         </DialogContent>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useDelayedIndicator } from "./use-delayed-indicator";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
@@ -201,6 +202,7 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
   const fileInput = useRef<HTMLInputElement>(null);
   const addingImages = useRef(false);
   const [processingImages, setProcessingImages] = useState(false);
+  const showSaving = useDelayedIndicator(saving);
   const [imageError, setImageError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(value ?? blankLog);
   const canSave = !disabled && !processingImages && (!value || dirty);
@@ -322,7 +324,7 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
         aria-label="Xóa Check-in" title="Xóa Check-in"><Trash2 size={16} aria-hidden="true" /></button>}
       <button type="button" className="kg-quiet kg-journal-cancel" disabled={saving} onClick={onCancel}>Hủy</button>
       <button className="kg-primary" disabled={!canSave} aria-busy={saving}>
-        {saving ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <NotebookPen size={16} aria-hidden="true" />}
+        {showSaving ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <NotebookPen size={16} aria-hidden="true" />}
         Lưu
       </button>
     </div>
