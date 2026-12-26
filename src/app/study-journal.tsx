@@ -131,8 +131,13 @@ export function StudyJournal({ day, today, value, disabled, saving, notice, view
       <div className="kg-section-head">
         <div>
           <h2 ref={heading} tabIndex={-1}>{editing && value ? "Chỉnh sửa Check-in" : "Check-in"}</h2>
-          <p className="kg-journal-date">{dateLabel}</p>
-          {value?.checkedInAt && <p className="kg-journal-time">Đã check-in lúc {checkInTime.format(new Date(value.checkedInAt))}</p>}
+          <p className="kg-journal-date">
+            <span>{dateLabel}</span>
+            {value?.checkedInAt && <>
+              <span aria-hidden="true">·</span>
+              <span className="kg-journal-time">Đã check-in lúc {checkInTime.format(new Date(value.checkedInAt))}</span>
+            </>}
+          </p>
         </div>
         {!editing && <div className="kg-journal-actions">
           {canEdit && <button type="button" className={`${value ? "kg-icon" : "kg-secondary"} kg-journal-edit`} disabled={disabled}

@@ -276,8 +276,8 @@ html:has(.kg) {
 .kg-form textarea { display: block; resize: vertical; }
 .kg-form .kg-secondary { justify-self: start; }
 .kg-budget { color: var(--kg-muted); font-size: 13px; }
-.kg-journal-date { margin-top: 4px !important; color: var(--kg-muted); font-size: 13px; }
-.kg-journal-time { margin-top: 3px !important; color: var(--kg-pine); font-size: 12px; font-weight: 650; }
+.kg-journal-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 4px !important; color: var(--kg-muted); font-size: 13px; }
+.kg-journal-time { color: var(--kg-pine); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .kg-editor-toolbar, .kg-log-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
 .kg-editor-toolbar { position: sticky; top: 0; z-index: 1; padding: 5px; border: 1px solid var(--kg-line); border-radius: 9px; background: var(--kg-soft); }
 .kg-editor-toolbar > div { display: flex; flex-wrap: wrap; gap: 4px; }
