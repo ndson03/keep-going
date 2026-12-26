@@ -293,7 +293,7 @@ export function StudyDashboard() {
   const syncRequest = useRef<AbortController | null>(null);
   const listRequest = useRef<AbortController | null>(null);
 
-  const loadPlans = useCallback(async (showError = false) => {
+  const loadPlans = useCallback(async () => {
     listRequest.current?.abort();
     const controller = new AbortController();
     listRequest.current = controller;
@@ -311,7 +311,6 @@ export function StudyDashboard() {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : "Không tải được danh sách lịch.";
         setListError(message);
-        if (showError) toast.error(message);
       }
       return false;
     } finally {
@@ -349,13 +348,14 @@ export function StudyDashboard() {
     } catch (error) {
       setNoticeIsError(true);
       toast.error(error instanceof Error ? error.message : "Không tải được lộ trình.");
+      if (!activeSelection.current) void loadPlans();
     } finally {
       busy.current = false;
       setLoading(false);
       setOpeningPlanId("");
       setInitializing(false);
     }
-  }, []);
+  }, [loadPlans]);
 
   useLayoutEffect(() => {
     const current = todayInVietnam();
@@ -378,10 +378,11 @@ export function StudyDashboard() {
     const refreshDate = () => setToday(todayInVietnam());
     const timer = window.setInterval(refreshDate, 60_000);
     const savedPlan = rememberedPlan();
-    void loadPlans();
     if (savedPlan) {
+      setListLoading(false);
       void requestPlan(savedPlan);
     } else {
+      void loadPlans();
       setLoading(false);
       setInitializing(false);
     }
@@ -435,16 +436,17 @@ export function StudyDashboard() {
     };
   }, [id, syncLatestPlan]);
 
-  async function openSwitcher(open: boolean) {
+  function openSwitcher(open: boolean) {
     if (busy.current) return;
     if (!open) {
       setSwitching(false);
       return;
     }
-    if (listLoading || !(await loadPlans(true)) || busy.current) return;
+    if (listLoading) return;
     setNotice("");
     setCreating(false);
     setSwitching(true);
+    void loadPlans();
   }
 
   async function save(data: Plan, rest?: { day: string; reason: string | null }) {
@@ -629,7 +631,7 @@ export function StudyDashboard() {
       <button type="button" className="kg-plan-switch" title="Đổi lịch" disabled={saving || loading || listLoading} aria-busy={listLoading}>
         {activePlan && <span className="sr-only">Đổi lịch, hiện tại là </span>}
         <span>{activePlan ? planLabel(activePlan) : "Đổi lịch"}</span>
-        {listLoading ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+        <ChevronDown size={16} aria-hidden="true" />
       </button>
     </DialogTrigger>
     <DialogContent className="kg-edit-dialog kg-switch-dialog" aria-describedby={undefined}>
