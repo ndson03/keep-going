@@ -449,10 +449,14 @@ export function StudyDashboard() {
     void loadPlans();
   }
 
-  async function save(data: Plan, rest?: { day: string; reason: string | null }) {
+  async function save(data: Plan, { rest, optimistic = false }: {
+    rest?: { day: string; reason: string | null }; optimistic?: boolean;
+  } = {}) {
     if (!snapshot || busy.current || conflict) return false;
+    let refreshAfterSave = false;
     busy.current = true;
     setSaving(true);
+    if (optimistic) setSnapshot({ ...snapshot, data });
     setNotice("");
     try {
       const response = await fetch("/api/study-plan", {
@@ -461,7 +465,7 @@ export function StudyDashboard() {
         body: JSON.stringify({ changes: rest ? { rest } : createStudyChanges(snapshot.data, data), version: snapshot.version }),
       });
       const body = await response.json();
-      if (response.status === 409) setConflict(true);
+      if (response.status === 409 && !optimistic) setConflict(true);
       if (!response.ok) throw new Error(body.error);
       if (!isPlan(body.data) || !Number.isSafeInteger(body.version)) {
         throw new Error("Máy chủ trả về dữ liệu lịch không hợp lệ.");
@@ -472,12 +476,17 @@ export function StudyDashboard() {
       setNotice("");
       return true;
     } catch (error) {
+      if (optimistic) {
+        setSnapshot(snapshot);
+        refreshAfterSave = true;
+      }
       setNoticeIsError(true);
       toast.error(error instanceof Error ? error.message : "Không lưu được thay đổi.");
       return false;
     } finally {
       busy.current = false;
       setSaving(false);
+      if (refreshAfterSave) void syncLatestPlan();
     }
   }
 
@@ -716,7 +725,7 @@ export function StudyDashboard() {
 
   function setTaskDone(id: string, done: boolean) {
     if (!snapshot || scheduleLocked || tasks.find(t => t.id === id)?.date !== todayInVietnam()) return;
-    void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) });
+    void save({ ...snapshot.data, tasks: tasks.map(item => item.id === id ? { ...item, done } : item) }, { optimistic: true });
   }
 
   function updateReview(day: string, review: ReturnType<typeof reviewFor>) {
@@ -764,7 +773,7 @@ export function StudyDashboard() {
             <div className="kg-day-heading">
               <h3>{date === today ? "Hôm nay" : dateShort(date)}</h3>
               <RestControl key={id + date} plan={snapshot.data} day={date} today={today} disabled={scheduleLocked}
-                submit={reason => save(snapshot.data, { day: date, reason })} />
+                submit={reason => save(snapshot.data, { rest: { day: date, reason } })} />
             </div>
             {(!resting || countedTasks.length > 0) && <DayTotals tasks={countedTasks} />}
           </div>
