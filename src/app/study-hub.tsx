@@ -7,6 +7,57 @@ import { ratings, nextReview, reviewFor, studyDays } from "@/src/lib/study-revie
 
 const short = (day: string) => day.split("-").reverse().join("/");
 
+export function StudyReviewLoading() {
+  return <div className="kg-review-layout" aria-hidden="true" inert>
+    <aside className="kg-panel kg-review-list">
+      <div className="kg-section-head">
+        <div>
+          <div className="kg-label"><span className="kg-skeleton">ÔN TẬP</span></div>
+          <h2><span className="kg-skeleton">0 buổi cần ôn</span></h2>
+        </div>
+      </div>
+      <div className="kg-review-items">
+        {[75, 90, 60].map(width => <div key={width} className="kg-secondary">
+          <strong className="kg-skeleton" style={{ width: width + "%" }}>Buổi học</strong>
+          <small><span className="kg-skeleton">00/00/0000</span></small>
+        </div>)}
+      </div>
+    </aside>
+    <div className="kg-stack">
+      <section className="kg-panel">
+        <div className="kg-section-head">
+          <div>
+            <div className="kg-label"><span className="kg-skeleton">ĐẾN HẠN HÔM NAY</span></div>
+            <h2><span className="kg-skeleton">Buổi học 00/00/0000</span></h2>
+          </div>
+          <span className="kg-quiet kg-skeleton">Mở trong lịch</span>
+        </div>
+        <div className="kg-task">
+          <strong className="kg-skeleton">Nội dung buổi học</strong>
+          <small><span className="kg-skeleton">00 phút</span></small>
+        </div>
+        <div className="kg-review-notes">
+          <div className="kg-section-head">
+            <h3><span className="kg-skeleton">Nhật ký</span></h3>
+            <span className="kg-icon kg-skeleton" />
+          </div>
+          <div className="kg-log-preview">
+            {[30, 95, 80, 55].map(width => <span key={width} className="kg-skeleton" style={{ width: width + "%", height: 15 }} />)}
+          </div>
+        </div>
+      </section>
+      <section className="kg-panel">
+        <div className="kg-section-head">
+          <h3><span className="kg-skeleton">Bạn nhớ được bao nhiêu?</span></h3>
+          <span className="kg-quiet kg-skeleton">Không cần ôn lại</span>
+        </div>
+        <div className="kg-ratings">{ratings.map(label =>
+          <span key={label} className="kg-secondary kg-skeleton">{label}<small>Ôn lại 00/00</small></span>)}</div>
+      </section>
+    </div>
+  </div>;
+}
+
 type Props = {
   plan: Plan;
   today: string;

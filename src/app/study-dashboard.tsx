@@ -19,7 +19,7 @@ import {
 import { roadmap } from "@/src/lib/study-roadmap";
 import { StudyJournal, type JournalView } from "./study-journal";
 import { StudyJsonEditor } from "./study-json-editor";
-import { StudyReview } from "./study-hub";
+import { StudyReview, StudyReviewLoading } from "./study-hub";
 import { reviewFor, studyDays } from "@/src/lib/study-review";
 import { StudySettingsDialog } from "./study-settings";
 import { StudyMemory } from "./study-memory";
@@ -167,7 +167,7 @@ function StudyLoading({ view }: { view: StudyView }) {
     </StudyHeader>
     {visible && <div className="kg-body kg-stack">
       <span className="sr-only" role="status">Đang tải lịch học</span>
-      {view === "review" ? <div className="kg-panel kg-skeleton" aria-hidden="true">Ôn tập</div> : view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
+      {view === "review" ? <StudyReviewLoading /> : view === "overview" ? <div className="kg-overview-weeks" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => <details className="kg-overview" key={index}>
           <summary tabIndex={-1} className="kg-skeleton-summary">
             <div className="kg-overview-topic">
