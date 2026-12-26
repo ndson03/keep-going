@@ -609,6 +609,8 @@ html:has(.kg) {
   border-radius: var(--kg-radius);
   background: var(--kg-card);
 }
+.kg-overview[data-past=true] { background: #f1f0ed; border-color: #d8d6d0; }
+.kg-overview[data-past=true] .kg-overview-topic strong { color: #5d605b; }
 .kg-overview[open] { border-color: var(--kg-berry-line); }
 .kg-overview > summary {
   display: grid;

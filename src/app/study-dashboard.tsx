@@ -651,7 +651,7 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
         const items = days.filter(day => !rests[day]).flatMap(day => byDay.get(day) ?? []);
         const done = items.filter(task => task.done).length;
         const isCurrentWeek = today >= start && today <= end;
-        return <details className="kg-overview" key={start} open={isCurrentWeek}>
+        return <details className="kg-overview" key={start} open={isCurrentWeek} data-past={end < today}>
           <summary>
             <div className="kg-overview-topic">
               <small>Tuần {index + 1} · {dateShort(days[0])} – {dateShort(days[days.length - 1])}{isCurrentWeek && " · Tuần này"}</small>
