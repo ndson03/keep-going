@@ -2,7 +2,7 @@ import { earliestTaskDate, LAST_PLAN_DAY, checkInsByDate, isPlan, isRecord, same
 import { sameCheckInImages } from "./check-in-images";
 
 const TASK_FIELDS = ["date", "title", "description", "slot", "minutes", "done", "onRest"] as const;
-const CHECK_IN_TEXT_FIELDS = ["energy", "learned", "blocker", "next", "body"] as const;
+const CHECK_IN_TEXT_FIELDS = ["learned", "blocker", "next", "body"] as const;
 const CHECK_IN_FIELDS = [...CHECK_IN_TEXT_FIELDS, "images"];
 
 function changedFields<T extends object>(before: T | undefined, after: T, fields: readonly (keyof T)[]) {

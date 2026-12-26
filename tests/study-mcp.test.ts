@@ -12,7 +12,7 @@ test("Keep Going stateless MCP tools", async () => {
   let version = 1;
   const today = todayInVietnam();
   data.tasks = [{ id: "example", title: "Java", date: today, slot: "home", done: true, minutes: 30 }];
-  data.dailyLog = { date: today, entry: { energy: "steady", learned: "OOP", next: "", blocker: "", body: "text![img](secret)" } };
+  data.dailyLog = { date: today, entry: { learned: "OOP", next: "", blocker: "", body: "text![img](secret)" } };
   const summary = { name: "Test", id, updatedAt: new Date() };
   async function rpc(method: string, params: object = {}) {
     const response = await handleStudyMcp(new Request("https://example.com/api/mcp", {
@@ -72,7 +72,7 @@ test("Keep Going stateless MCP tools", async () => {
   assert.equal(data.logs[today].body, "text![img](secret)\n\nDone");
   const day = (n: number) => addDays(today, -n);
   for (const n of [1, 2, 3, 4, 5]) {
-    data.logs[day(n)] = { energy: "steady", learned: "Java", blocker: "", next: "" };
+    data.logs[day(n)] = { learned: "Java", blocker: "", next: "" };
   }
   data.reviews = {
     [day(2)]: { level: 1, due: today, skipped: true },

@@ -21,8 +21,7 @@ import { canEditCheckIn, type CheckIn } from "@/src/lib/study-plan";
 import { highlightJournalCode, JournalCodeBlock, JournalCodePreview } from "./study-journal-code";
 import { encodeJournalImage, JournalImage, JournalImageExtension, JournalImages, JournalParagraph } from "./study-journal-image";
 
-const blankLog: CheckIn = { energy: "steady", learned: "", blocker: "", next: "" };
-const energyLabels = { low: "Cần nghỉ", steady: "Ổn định", high: "Nhiều năng lượng" } as const;
+const blankLog: CheckIn = { learned: "", blocker: "", next: "" };
 const fields = [
   ["learned", "Điều đã học"],
   ["blocker", "Đang vướng"],
@@ -198,7 +197,6 @@ export function JournalPreview({ entry, expanded }: { entry: CheckIn; expanded: 
   }, []);
 
   return <div className="kg-log-preview">
-    <span className="kg-log-energy">{energyLabels[entry.energy]}</span>
     <div ref={viewport} className="kg-journal-preview-content" data-expanded={expanded}
       tabIndex={scrollable ? 0 : undefined} role={scrollable ? "region" : undefined}
       aria-label={scrollable ? "Nội dung check-in" : undefined}>
@@ -302,16 +300,6 @@ function JournalForm({ value, disabled, saving, notice, onDelete, onCancel, onSa
         event.currentTarget.requestSubmit();
       }
     }}>
-    <fieldset className="kg-checkin-energy">
-      <legend>Mức năng lượng</legend>
-      <div className="kg-energy kg-energy-radio">
-        {Object.entries(energyLabels).map(([energy, label]) => <label key={energy}>
-          <input type="radio" name="check-in-energy" value={energy} checked={draft.energy === energy}
-            disabled={disabled} onChange={() => update({ energy: energy as CheckIn["energy"] })} />
-          <span>{label}</span>
-        </label>)}
-      </div>
-    </fieldset>
     <div className="kg-journal-compose">
       <input type="file" hidden ref={fileInput} accept={CHECK_IN_IMAGE_TYPES.join(",")} multiple onChange={event => {
         const files = Array.from(event.currentTarget.files ?? []);

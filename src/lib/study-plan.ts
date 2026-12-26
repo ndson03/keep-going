@@ -66,7 +66,6 @@ export type Task = {
 export const REVIEW_GAPS = [1, 2, 4, 7, 16, 30, 60, 90] as const;
 export type DayReview = { due: string; level: number; rating?: number; last?: string; skipped?: boolean; completed?: boolean };
 export type CheckIn = {
-  energy: "low" | "steady" | "high";
   learned: string;
   blocker: string;
   next: string;
@@ -124,13 +123,13 @@ export function checkInsByDate(plan: Plan): Record<string, CheckIn> {
 
 export function sameCheckIn(a?: CheckIn, b?: CheckIn) {
   if (!a || !b) return a === b;
-  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
+  return a.learned === b.learned && a.blocker === b.blocker
     && a.next === b.next && a.body === b.body && sameCheckInImages(a.images, b.images)
     && a.checkedInAt === b.checkedInAt;
 }
 export function sameCheckInContent(a?: CheckIn, b?: CheckIn) {
   if (!a || !b) return a === b;
-  return a.energy === b.energy && a.learned === b.learned && a.blocker === b.blocker
+  return a.learned === b.learned && a.blocker === b.blocker
     && a.next === b.next && a.body === b.body && sameCheckInImages(a.images, b.images);
 }
 export function addDays(date: string, days: number) {
@@ -231,7 +230,6 @@ export function isPlan(value: unknown): value is Plan {
 
 export function isCheckIn(value: unknown): value is CheckIn {
   return isRecord(value)
-    && (value.energy === "low" || value.energy === "steady" || value.energy === "high")
     && boundedText(value.learned, 1500) && boundedText(value.blocker, 1500)
     && boundedText(value.next, 1500)
     && (value.body === undefined || typeof value.body === "string")

@@ -84,7 +84,7 @@ function learningContext(plan: Plan, today: string) {
     checkins: Object.keys(logs).filter(date => date <= today).sort().reverse().slice(0, 7).map(date => {
       const log = logs[date];
       const text = withoutImages(log.body ?? [log.learned, log.blocker, log.next].filter(Boolean).join("\n"));
-      return { date, energy: log.energy, text: text.slice(0, 1500), truncated: text.length > 1500 };
+      return { date, text: text.slice(0, 1500), truncated: text.length > 1500 };
     }),
   };
 }
@@ -182,7 +182,7 @@ export async function handleStudyMcp(request: Request, store: Store) {
       from: start, to: end,
       checkins: Object.entries(checkInsByDate(plan)).filter(([day]) => day >= start && day <= end)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, log]) => ({ date, energy: log.energy, body: withoutImages(log.body ?? ""),
+        .map(([date, log]) => ({ date, body: withoutImages(log.body ?? ""),
           learned: withoutImages(log.learned), blocker: withoutImages(log.blocker), next: withoutImages(log.next) })),
     }));
   });
@@ -332,9 +332,9 @@ function registerWrites(server: McpServer, store: Store, today: string) {
   }, args => save(args, () => ({ weekTopics: { [weekStart(args.date)]: args.topic } })));
   server.registerTool("save_checkin", {
     ...write, description: "Tạo hoặc nối thêm Markdown vào nhật ký. Chỉ dùng replace=true nếu người dùng yêu cầu thay toàn bộ nội dung.",
-    inputSchema: { ...target, date, energy: z.enum(["low", "steady", "high"]).optional(),
+    inputSchema: { ...target, date,
       replace: z.boolean().optional(), body: z.string().trim().min(1).max(100000) },
-  }, ({ id, version, confirmed, date, body, energy, replace }) =>
+  }, ({ id, version, confirmed, date, body, replace }) =>
     save({ id, version, confirmed }, plan => {
       const old = checkInsByDate(plan)[date];
       if (replace && old && (Object.keys(old.images ?? {}).length || withoutImages(old.body ?? "") !== (old.body ?? ""))) {
@@ -347,7 +347,7 @@ function registerWrites(server: McpServer, store: Store, today: string) {
       ].filter(Boolean).join("\n\n") : "";
       return { logs: { [date]: {
         ...(!old || replace ? { learned: "", blocker: "", next: "" } : {}),
-        energy: energy ?? old?.energy ?? "steady", body: previous ? previous + "\n\n" + body : body,
+        body: previous ? previous + "\n\n" + body : body,
       } } };
     }));
 }

@@ -448,19 +448,6 @@ html:has(.kg) {
 .kg-markdown ul[data-type=taskList] ul[data-type=taskList] { margin-left: 12px; }
 .kg-markdown input[type=checkbox] { accent-color: var(--kg-pine); }
 .kg-energy { display: flex; flex-wrap: wrap; gap: 6px; }
-.kg-checkin-energy { display: grid; gap: 7px; min-width: 0; border: 0; padding: 0; }
-.kg-checkin-energy legend { color: var(--kg-muted); font-size: 12px; font-weight: 700; }
-.kg-energy-radio { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.kg-energy-radio label {
-  display: inline-flex !important;
-  grid-template-columns: none !important;
-  align-items: center;
-  gap: 7px !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  cursor: pointer;
-}
-.kg-energy-radio input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--kg-pine); }
 .kg-json-dialog[data-slot=dialog-content] { max-width: min(820px, calc(100% - 24px)); }
 .kg-form .kg-json-input {
   height: min(45dvh, 420px);
@@ -516,7 +503,6 @@ html:has(.kg) {
 .kg-rich-note .tiptap { min-height: clamp(260px, 58dvh, 620px); padding: 12px; outline: none; }
 .kg-rich-note .tiptap > * + * { margin-top: 5px; }
 .kg-rich-note .tiptap [contenteditable=false] { cursor: default; }
-.kg-log-energy { justify-self: start; background: var(--kg-soft); color: var(--kg-cranberry); border-radius: 99px; padding: 4px 10px; font-size: 13px; }
 .kg-notice { margin-top: 10px; border: 1px solid var(--kg-line); background: var(--kg-soft); border-radius: 9px; padding: 8px 11px; font-size: 13px; }
 .kg-notice[role=alert] { color: var(--kg-cranberry); background: var(--kg-berry-soft); border-color: var(--kg-berry-line); }
 .kg-notice[role=alert] .kg-quiet { color: inherit; }
@@ -672,7 +658,6 @@ html:has(.kg) {
   .kg-overview > summary { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; gap: 6px 10px; }
   .kg-overview-chevron { grid-column: 2; grid-row: 1 / span 2; }
   .kg-overview-progress { grid-column: 1; text-align: left; }
-  .kg-energy-radio { gap: 8px 12px; }
 }
 
 

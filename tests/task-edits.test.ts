@@ -57,3 +57,10 @@ test("task colors default by type and persist through settings patches", () => {
   assert.equal(taskColor("home", "pink"), "pink");
   assert.equal(isPlan({ ...plan, settings: { taskTypes: [{ id: "home", name: "Home", color: "invalid" }] } }), false);
 });
+
+test("legacy check-in energy field remains valid on read", () => {
+  const legacy = { tasks: [], logs: { [today]: { energy: "steady", learned: "OOP", blocker: "", next: "" } } };
+  assert.ok(isPlan(legacy));
+  const saved = applyStudyChanges(legacy, { logs: { [today]: { body: "Updated" } } });
+  assert.equal(saved?.logs[today].body, "Updated");
+});
