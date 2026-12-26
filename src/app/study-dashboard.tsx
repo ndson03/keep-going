@@ -5,7 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   ArrowUpRight, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, House,
-  Flame, ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
+  ListTree, Moon, LoaderCircle, NotebookPen, Pencil, Plus, Snowflake, Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createStudyChanges } from "@/src/lib/study-changes";
@@ -116,6 +116,28 @@ function ChristmasDecoration() {
       <Snowflake size={14} />
     </div>
   </div>;
+}
+
+function StreakBadge({ count, completedToday, resting }: ReturnType<typeof studyStreak> & { resting: boolean }) {
+  const wasLit = useRef(completedToday);
+  const badge = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    badge.current?.classList.toggle("kg-ignite", completedToday && !wasLit.current);
+    wasLit.current = completedToday;
+  }, [completedToday]);
+
+  if (!count) return null;
+  const state = resting ? "rest" : completedToday ? "active" : "pending";
+  const title = resting ? `Ngày nghỉ · Giữ chuỗi ${count} ngày`
+    : `Chuỗi ${count} ngày học liên tục${completedToday ? "" : " (hôm nay chưa hoàn thành việc nào)"}`;
+  return <span ref={badge} className="kg-streak" role="img" data-state={state} title={title} aria-label={title}>
+    {resting ? <Moon size={14} aria-hidden="true" /> :
+      <svg className="kg-flame" viewBox="0 0 24 28" width="15" height="17.5" aria-hidden="true">
+        <path fill="currentColor" d="M10 1C16 4 19 9 18 14Q20 13 21 10C25 19 20 27 12 27C5 27 1 22 2 16Q3 11 7 8Q6 13 9 14C12 10 13 6 10 1Z" />
+        <path className="kg-flame-core" d="M13 13C13 18 7 18 8 23C9 28 17 27 17 21Q17 17 13 13Z" />
+      </svg>}
+    {count}
+  </span>;
 }
 
 function StudyHeader({ view, plan, children, disabled = false }: {
@@ -586,16 +608,11 @@ export function StudyDashboard({ view = "daily" }: { view?: StudyView }) {
     disabled={loading || saving} saving={saving} conflict={conflict} onReload={load}
     onSave={updated => save({ ...snapshot.data, settings: updated })} />;
   const streak = studyStreak(tasks, today, rests);
-  const streakState = streak.completedToday ? "active" : streak.count > 0 ? "pending" : "idle";
-  const streakTitle = rests[today] ? "Ngày nghỉ · Giữ chuỗi " + streak.count + " ngày" : streak.count > 0 && !streak.completedToday
-    ? `Chuỗi ${streak.count} ngày học liên tục (hôm nay chưa hoàn thành việc nào)`
-    : `Chuỗi ${streak.count} ngày học liên tục`;
   const header = <StudyHeader view={view} disabled={view === "daily" && journalEditing} plan={<>
     {switchControl}
-    {snapshot && <span className="kg-streak" data-state={streakState} title={streakTitle} aria-label={streakTitle}>
-      <Flame size={13} fill={streak.completedToday ? "currentColor" : "none"} aria-hidden="true" />
-      <span>{streak.count}</span>
-    </span>}
+    <span className="kg-streak-slot">
+      <StreakBadge key={id + today} {...streak} resting={!!rests[today]} />
+    </span>
   </>}>
     {memoryControl}
     {settingsControl}
