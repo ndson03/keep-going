@@ -26,10 +26,13 @@ html:has(.kg) {
   scrollbar-gutter: stable;
 }
 
-:is(html:has(.kg), .kg, .kg-edit-dialog, .kg-confirm-dialog),
-:is(.kg, .kg-edit-dialog, .kg-confirm-dialog) * {
-  scrollbar-color: var(--kg-pine) transparent;
+@supports (scrollbar-gutter: stable) {
+  /* The root keeps its gutter when Radix locks scrolling. Avoid reserving it twice. */
+  html:has(.kg) body[data-scroll-locked] { margin-right: 0 !important; }
 }
+
+.kg-edit-dialog, .kg-plan-list, .kg-journal-preview-content[data-expanded=false],
+.kg-overdue-list, .kg-json-change-list { scrollbar-gutter: stable; }
 
 .kg, .kg-edit-dialog, .kg-confirm-dialog {
   --kg-gap: 16px;
@@ -111,6 +114,7 @@ html:has(.kg) {
     top: var(--kg-gap);
     max-height: calc(100dvh - 2 * var(--kg-gap));
     overflow: auto;
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
   }
   .kg-grid[data-journal-expanded=true] .kg-schedule-head { grid-template-columns: minmax(0, 1fr); }
